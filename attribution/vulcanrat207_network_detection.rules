@@ -1,0 +1,33 @@
+# ==============================================================================
+# Suricata NIDS Rules & Passive Infrastructure Hunting Queries
+# Family: VulcanRAT207 (ServerRs / Silver Fox / TA4922)
+# Verified Date: 2026-12-21
+# Note: Replace defanged notation before production IPS deployment if needed.
+# ==============================================================================
+
+# --- 1. Exact C2 Endpoint Block / Alert (43.134.215.206:2222) ---
+alert tcp $HOME_NET any -> 43.134.215.206 2222 (msg:"ETPRO CUSTOM SilverFox/VulcanRAT207 (ServerRs) Known C2 Connection (AS132203 HK)"; flow:to_server,established; classtype:trojan-activity; sid:2026122101; rev:1; metadata:family VulcanRAT207, cluster TA4922_SilverFox, campaign_tag 1220;)
+
+# --- 2. Behavioral Minimalist RFC 6455 WebSocket Upgrade (No User-Agent / No Origin on Raw IPv4) ---
+alert http $HOME_NET any -> $EXTERNAL_NET any (msg:"CUSTOM VulcanRAT207 (ServerRs) Minimalist Raw-IP WebSocket Upgrade Handshake"; flow:established,to_server; http.method; content:"GET"; bsize:3; http.uri; content:"/"; bsize:1; http.header_names; content:"|0d 0a|Host|0d 0a|Upgrade|0d 0a|Connection|0d 0a|Sec-WebSocket-Key|0d 0a|Sec-WebSocket-Version|0d 0a|"; http.host; pcre:"/^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}:\d{2,5}$/"; classtype:trojan-activity; sid:2026122102; rev:1; metadata:family VulcanRAT207, cluster TA4922_SilverFox;)
+
+# --- 3. Plaintext 0x02072024 Wire Header Magic (key_len == 0 unencrypted header edge case) ---
+alert tcp $HOME_NET any <> $EXTERNAL_NET any (msg:"CUSTOM VulcanRAT207 Unencrypted 50-Byte Frame Magic 0x02072024"; flow:established; content:"|00 00 00 00|"; offset:0; depth:4; content:"|24 20 07 02|"; distance:42; within:4; classtype:trojan-activity; sid:2026122103; rev:1; metadata:family VulcanRAT207, cluster TA4922_SilverFox;)
+
+# ==============================================================================
+# Passive Hunting Queries (Do NOT actively scan unauthorized hosts)
+# ------------------------------------------------------------------------------
+# [Shodan]
+#   asn:AS132203 country:HK port:3389 port:445 port:5985
+#   asn:AS132203 country:HK port:2222
+#
+# [Censys]
+#   autonomous_system.asn=132203 and location.country_code="HK" and services.port=3389 and services.port=445 and services.port=5985
+#
+# [FOFA]
+#   asn="132203" && country="HK" && (port="2222" || port="8888") && protocol="websocket"
+#
+# [VirusTotal Intelligence]
+#   imphash:e070d32733adc769d47136d139b1d5e2 OR imphash:d8a56ae164fdd785efc04449f0e32597
+#   metadata:"StubEx.pdb" OR metadata:"481ce378-18f2-4037-b4c4-9bbc9028088d"
+# ==============================================================================

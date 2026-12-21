@@ -1,0 +1,126 @@
+{
+  "schema_version": "1.0.0",
+  "generated_at": "2026-12-21T13:18:00+08:00",
+  "analysis_boundary": {
+    "sample_handling": "pure_in_memory_static_only_zero_execution",
+    "network_osint": "strictly_passive_third_party_registries_and_caches_only"
+  },
+  "attribution_summary": {
+    "malware_family": "VulcanRAT207 (ServerRs Rust iteration, Dec 2026)",
+    "family_confidence": "very_high",
+    "admiralty_code": "A1",
+    "threat_cluster": "Silver Fox (银狐) ecosystem / TA4922 associated cluster",
+    "cluster_confidence": "high",
+    "natural_person_attribution": "unattributed_requires_provider_and_law_enforcement_subpoena"
+  },
+  "code_lineage_anchors": {
+    "protocol_magic": "0x02072024",
+    "protocol_header_bytes": 50,
+    "protocol_magic_wire_offset": "0x2E",
+    "protocol_magic_text_hits": 10,
+    "shared_project_codename": "analplug",
+    "stage2_stub_pdb": "D:\\Build\\analplug\\x64\\Release\\StubEx.pdb",
+    "stage2_stub_rsds_guid": "481ce378-18f2-4037-b4c4-9bbc9028088d",
+    "stage2_stub_rsds_age": 1,
+    "stage4_mutex_prefix": "analplug",
+    "stage4_popup_class": "analplugChatImgPopupImage",
+    "stage2_legacy_export_ordinal8": "vkEnumerateInstanceVersion",
+    "stage2_legacy_export_ordinal6": "NvSmartMaxNotifyAppHWND",
+    "stage2_linker": "14.52",
+    "stage4_linker": "14.52",
+    "rich_header_stripped_both_malicious_pes": true,
+    "persistence_markers": [
+      "USOPrivate",
+      "USOPrivate Kit",
+      "ServerRsLogon",
+      "C:\\Program Files\\Common Files"
+    ],
+    "byovd_drivers": [
+      {
+        "alias": "PoisonX / g11.sys",
+        "device_link": "\\\\.\\{F8284233-48F4-4680-ADDD-F8284233}",
+        "ioctls_verified": [
+          {"code": "0x22E010", "rva": "0x667b3", "purpose": "kernel_process_termination"},
+          {"code": "0x22E008", "rva": "0x67acb", "purpose": "c2_port_registration"}
+        ]
+      },
+      {
+        "alias": "GoFly64.sys (Nanjing Siyanrui Network Technology)",
+        "device_link": "\\\\.\\GoFly",
+        "ioctls_verified": [
+          {"code": "0x12227A", "rva": "0x66844", "purpose": "kernel_process_termination_fallback"},
+          {"code": "0x1221FA", "rva": "0x2ba99", "purpose": "pid_loop_kernel_ioctl"}
+        ]
+      }
+    ],
+    "wfp_sessions": ["BlockAllTrafficSession", "NetstatBlockSession"],
+    "plugin_namespaces": [
+      "xscreen", "xvideo", "xchat", "xkeylog", "xfile", "xshell",
+      "xproxy", "xjoin", "xregistry", "xservice", "xtask", "xsoft",
+      "xevlog", "xnetstat", "xprocess", "xwindow", "xtginfo"
+    ],
+    "debug_env_vars": [
+      "SERVER_RS_ENDPOINT", "SERVER_RS_WS_PATH", "SERVER_RS_NO_AUTO_PUSH", "SERVER_RS_LOG"
+    ]
+  },
+  "build_timeline_cst": [
+    {"stage": "Stage 1 (legit white)", "object": "20261221.exe / SkinInstaller.exe", "timestamp_cst": "2026-05-21 06:10:13 +08:00"},
+    {"stage": "Stage 4 (core RAT)", "object": "Server64.dll / ServerRs", "timestamp_cst": "2026-12-17 22:04:50 +08:00"},
+    {"stage": "Stage 2 (black loader)", "object": "Rainmeter.dll / rustdll.dll", "timestamp_cst": "2026-12-20 23:32:46 +08:00", "campaign_tag": "1220"},
+    {"stage": "Stage 0b/0a (container)", "object": "12.21裁员名单及补偿方案_HR.img/.rar", "timestamp_cst": "2026-12-21 11:05:17 +08:00"}
+  ],
+  "binary_hashes": {
+    "stage0a_rar": {"md5": "ba60cfbf703f96f2273115df7be03d0a", "sha1": "cf48f19b52c77e1a978bffbc49d2f98fd2b49609", "sha256": "b2ce20d981cb250320522e3814cc097b2ae48bc16604b00bae96db6d43f28905"},
+    "stage0b_img": {"md5": "112860b54e609dee839f25c186e8fa57", "sha1": "4306ded2cbd0b29e0c162257e8068a16ed580736", "sha256": "ac1a38b638c088be818f2c2c0aa5ba6ffb3fcd5fbb96b36a981837ecc86ba913"},
+    "stage1_exe_benign": {"md5": "d43925daee633bf9494286a7aeacac12", "sha1": "4290e288898717dea0f3bfb5c5363d222ae4891f", "sha256": "2f05f62e970cc03a5efb97baa7fe235724c741a1a2b692f5e0a3c09e206a82ad", "imphash": "d1c635d2dd9d0f09293048819fd6e737"},
+    "stage2_dll": {"md5": "9a3ded901a79d2b3f17e153c009325fb", "sha1": "9302cec949025ab7f8c97383af53719fec294cf7", "sha256": "69d8b21056a01fc932359b0c0a92d20358d401d942730dfbbad915ced8da7ca9", "imphash": "d8a56ae164fdd785efc04449f0e32597", "stub_section_sha256": "cd563d136dd28251dc6e14850aa6ffb5d5872d0a7151c80ea705f5f397a6a758"},
+    "stage3_bin": {"md5": "4c7a6d826a4d09ce8546d88dc48288d6", "sha1": "0c09dae15f2de5f3a5b0bbcbd701d720c69bcb1a", "sha256": "ed84b07297741594c6e4d6cad36e9fbb36a2ad440902a5fec803b33b9ef838d8", "shellcode_prefix_sha256": "05e2ddb9a4cd2b9619051c89f9e95c7aa7b9c3c7c9a14ee2bdbaea0d2834a414"},
+    "stage4_pe": {"md5": "adea0decc8b81fb659e14b5bd4f77c95", "sha1": "ef29ee1f2b4cbbd785351682ae8b55926df339c0", "sha256": "9af2010ccf6d4f10fbf40ac242972af36710db8a01cbd7469836efcd5d82ffec", "imphash": "e070d32733adc769d47136d139b1d5e2", "text_section_sha256": "6eb35af6a0a3456ed86a8a4705d8dc9641a71b7b4130839bf7c7ef3941a2f9e9", "rdata_section_sha256": "23195c8eec3e59ce1959224f0026fd85f35648610c10c63a6b1b0c39471eb12d", "aes_callsites_total": 727, "aes_decoded_count": 721, "aes_unique_strings": 564}
+  },
+  "network_infrastructure": {
+    "current_c2": {
+      "ip_defanged": "43[.]134[.]215[.]206",
+      "port": 2222,
+      "protocol": "WS",
+      "slots_identical": "4/4",
+      "asn": "AS132203",
+      "as_holder": "TENCENT-NET-AP-CN - Tencent Building, Kejizhongyi Avenue",
+      "bgp_prefix_defanged": "43[.]134[.]192[.]0/19",
+      "apnic_netname": "ACEVILLEPTELTD-SG",
+      "country": "HK",
+      "city": "Hong Kong",
+      "ptr_dns": "NXDOMAIN",
+      "crt_sh_certs": 0,
+      "rpki_status": "unknown",
+      "bgp_ris_visibility": "324/324",
+      "shodan_internetdb_passive": {
+        "ports": [135, 445, 3389, 5985, 47001],
+        "tags": ["self-signed"],
+        "vulns": ["CVE-2020-0796"],
+        "host_profile": "Windows Server CVM with public RDP/SMB/WinRM"
+      },
+      "neighbor_slash24_passive_sample_200_212": {
+        "total_ips_sampled": 13,
+        "target_ip": ".206",
+        "adjacent_ips_excluding_target": 12,
+        "not_indexed_404_count": 10,
+        "proxy_node": {"host": ".202", "ports": [22, 3128]},
+        "linux_web_node": {"host": ".212", "ports": [22, 80, 443, 9090]}
+      },
+      "abuse_contacts_defanged": ["abuse[@]tencent[.]com", "qcloud_net_duty[@]tencent[.]com"],
+      "abuse_entity": "IRT-ACEVILLEPTELTD-SG"
+    },
+    "historical_comparison_vulcanrat207a_oct2026": {
+      "ip_defanged": "61[.]18[.]208[.]27",
+      "port": 8888,
+      "protocol": "WS",
+      "asn": "AS22160",
+      "as_holder": "INIsmart Technology Ltd.",
+      "bgp_prefix_defanged": "61[.]18[.]208[.]0/24",
+      "apnic_netname": "IPXO HK",
+      "country": "HK",
+      "ptr_dns": "cm61-18-208-27.hkcable.com.hk",
+      "shodan_internetdb_status_20261221": "404_not_indexed_retired"
+    }
+  }
+}

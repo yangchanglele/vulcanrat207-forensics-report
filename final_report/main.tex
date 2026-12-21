@@ -1,0 +1,796 @@
+% ==============================================================================
+% 银狐系 Rust 远控样本静态逆向分析专著报告
+% 遵循 Engineering Craft v3.0.0 与 tro-monograph-craft 顶刊排版规范
+% 全程纯内存静态分析，零样本执行，零敏感路径/明文 IP 泄露
+% ==============================================================================
+\input{preamble_tro.tex}
+\graphicspath{{diagrams/}}
+
+\hypersetup{
+  pdftitle={银狐系 VulcanRAT207（ServerRs / Server64.dll）样本逆向与溯源分析报告},
+  pdfauthor={Cybersecurity Forensics and Attribution},
+  pdfsubject={Malware Reverse Engineering, Code Lineage and Infrastructure Attribution},
+  pdfkeywords={Silver Fox, VulcanRAT207, TA4922, DLL Side-Loading, Reflective PE Loader, Huffman, ChaCha20, AES-128, ServerRs}
+}
+
+\renewcommand{\docheaderleft}{银狐系 VulcanRAT207 样本逆向溯源分析报告}
+\renewcommand{\docfooterleft}{}
+
+\usetikzlibrary{arrows.meta}
+\definecolor{CoverObsidian}{HTML}{0E1114}
+\definecolor{CoverTitleWhite}{HTML}{F8FAFC}
+\definecolor{CoverBoxLine}{HTML}{5C6778}
+\definecolor{CoverBoxText}{HTML}{DCE3EC}
+\definecolor{CoverArrow}{HTML}{707D90}
+
+\begin{document}
+
+% ==============================================================================
+% 封面页（物理第 1 页，黑曜石钛金银狐满版封面 + 极简四节点流程框图，不计入正文页码）
+% ==============================================================================
+\begin{titlepage}
+  \thispagestyle{empty}
+  \begin{tikzpicture}[remember picture, overlay]
+    \fill[CoverObsidian] (current page.south west) rectangle (current page.north east);
+    \node[anchor=center, inner sep=0pt] at (current page.center) {%
+      \includegraphics[width=210.4mm, height=297.4mm]{cover_obsidian_fox.png}%
+    };
+    % 主标题区（左对齐纯白衬线/文楷标题，零顶栏、零角标、零底部落款）
+    \node[anchor=north west, inner sep=0pt, text width=164mm] at ([xshift=23mm, yshift=-31mm]current page.north west) {%
+      {\fontsize{31.5pt}{41pt}\selectfont\bfseries\color{CoverTitleWhite}银狐系 VulcanRAT207\par}
+      \vspace{2.5mm}
+      {\fontsize{31.5pt}{41pt}\selectfont\bfseries\color{CoverTitleWhite}深度逆向与溯源分析\par}
+    };
+    % 极简四节点单线架构框图（锐角细线无发光无渐变，左右边距 23mm/24mm 对称对齐）
+    \begin{scope}[shift={([xshift=23mm, yshift=-78.5mm]current page.north west)}]
+      \tikzset{
+        coverstage/.style={
+          draw=CoverBoxLine, line width=0.55pt,
+          fill=CoverObsidian, fill opacity=0.36, text opacity=1,
+          minimum width=34.0mm, minimum height=9.4mm,
+          inner sep=0pt, outer sep=0pt, anchor=west,
+          font=\fontsize{10.0pt}{12pt}\selectfont\color{CoverBoxText}
+        },
+        coverflow/.style={draw=CoverArrow, line width=0.55pt, -{Stealth[length=4.4pt, width=2.9pt]}}
+      }
+      \node[coverstage] (cs1) at (0mm,     0mm) {嵌套镜像投递};
+      \node[coverstage] (cs2) at (43.0mm,  0mm) {白加黑膨胀};
+      \node[coverstage] (cs3) at (86.0mm,  0mm) {无头反射加载};
+      \node[coverstage] (cs4) at (129.0mm, 0mm) {样本网络溯源};
+      \draw[coverflow] (cs1.east) -- (cs2.west);
+      \draw[coverflow] (cs2.east) -- (cs3.west);
+      \draw[coverflow] (cs3.east) -- (cs4.west);
+    \end{scope}
+  \end{tikzpicture}
+  \null
+\end{titlepage}
+
+% ==============================================================================
+% 单页居中目录（物理第 2 页）
+% ==============================================================================
+\clearpage
+\thispagestyle{empty}
+\vspace*{10mm}
+\begin{center}
+  {\fontsize{16pt}{22pt}\selectfont\bfseries 目\qquad 录}
+\end{center}
+\vspace{4mm}
+\noindent\rule{\textwidth}{0.75pt}\par
+\vspace{4mm}
+{\renewcommand{\contentsname}{}
+\vspace{-26pt}
+\tableofcontents}
+\vspace{6mm}
+\noindent\rule{\textwidth}{0.75pt}\par
+\vfill
+
+% ==============================================================================
+% 正文首页（阿拉伯页码自第 1 页起连续编排）
+% ==============================================================================
+\clearpage
+\pagenumbering{arabic}
+\setcounter{page}{1}
+
+% ==============================================================================
+% 第 1 章 样本概览
+% ==============================================================================
+\section{样本概览}
+
+\subsection{投递背景}
+
+岁末企业人员优化与薪酬核算节点历来是定向社会工程钓鱼的高发窗口。本次截获的可疑归档以 \texttt{12.21裁员名单及补偿方案\_HR(1).rar} 命名，直接利用职场敏感话题诱导受害者解压并点击内部文件。经对内嵌镜像文件头的 Windows \texttt{FILETIME} 字段与卷描述符时间戳交叉校验，该样本打包于 \texttt{2026-12-21 11:05:17 +08:00}，其二阶加载库编译于 \texttt{2026-12-20 23:32:46 +08:00}，核心远控载荷编译于 \texttt{2026-12-17 22:04:50 +08:00}，\keybold{呈现典型的「模板化核心远控 + 当日自动化批量免杀封装」灰产投递特征}。
+
+为确保分析宿主机绝对安全，本文所有逆向工作均通过只读流式管道在 Python 内存中完成：外层 RAR5 经标准流直接解入内存缓冲，内层光盘镜像由自研解析器在内存中还原目录表并切片提取各 PE 镜像与二进制载荷，后续反汇编、Huffman 解压、AES-128-ECB 批量字符串解密及 ChaCha20 掩码配置还原均不向磁盘写出任何可执行样本。下文每一处偏移地址、哈希指纹、字节序列与统计口径均直接对应原始样本实测结果。
+
+\subsection{四阶段全景}
+
+样本采用四层解耦纵深投放架构：外层嵌套容器负责削弱桌面端信任标记并隐藏恶意组件，白加黑侧加载负责借合法签名程序拉起执行流，二阶 Rust 加载器借助 $96.02\%$ 资源膨胀、自定义保护壳与算术虚拟机规避静态检测，三阶位置无关 Shellcode 则通过无头反射加载将最终 Rust 远控 \texttt{Server64.dll}（内部名 \texttt{ServerRs}，经第~6 章 10 维代码血缘比对精确归属 \texttt{VulcanRAT207} 家族 2026 年 12 月迭代版）直接映射入内存执行。完整攻击链流转关系如图~\ref{fig:killchain} 所示。
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=168mm]{fig01_killchain.pdf}
+  \caption{四层架构图}
+  \label{fig:killchain}
+\end{figure}
+
+表~\ref{tab:stage-summary} 汇总了样本从外层压缩包到内存核心载荷共 $6$ 个实体的精确体量、Shannon 信息熵及核心技术指纹。
+
+\begin{table}[!htbp]
+  \centering
+  \caption{六阶段样本静态实测指标总览表}
+  \label{tab:stage-summary}
+  \small
+  \begin{tabularx}{\textwidth}{L{18mm} L{35mm} R{22mm} R{14mm} Y}
+    \toprule
+    \textbf{阶段} & \textbf{样本对象} & \textbf{体积 (KiB)} & \textbf{信息熵} & \textbf{核心静态逆向特征} \\
+    \midrule
+    Stage 0a & \texttt{12.21裁员...HR(1).rar} & $4{,}278.30$ & $8.000$ & 标准 RAR5 归档，无 ADS/路径穿越漏洞，仅含单个 \texttt{.img} \\
+    Stage 0b & \texttt{12.21裁员...HR.img} & $6{,}336.00$ & $6.790$ & IMAPI2 混合镜像（ISO9660/Joliet/UDF），含 $2$ 个隐藏文件 \\
+    Stage 1 & \texttt{20261221.exe}（可见） & $465.30$ & $2.665$ & 官方 \texttt{Rainmeter SkinInstaller.exe}，SignPath 签名有效 \\
+    \rowcolor{HiBlue}
+    Stage 2 & \texttt{Rainmeter.dll}（隐藏） & $4{,}176.50$ & $7.925$ & 内部名 \texttt{rustdll.dll}；$96.02\%$ WinRAR 膨胀；\texttt{.stub} 壳 \\
+    Stage 3 & \texttt{Rainmeter.bin}（隐藏） & $530.22$ & $7.929$ & 前 $3{,}392\,\mathrm{B}$ 为 x64 Shellcode，\texttt{0x0d40} 起 Huffman 压缩 \\
+    \rowcolor{HiYellow}
+    Stage 4 & \texttt{Server64.dll}（内存） & $656.50$ & $6.372$ & 抹除 \texttt{MZ/PE} 头；$727$ 处 AES-128 串；C2 \texttt{43[.]134[.]215[.]206:2222} \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\subsection{体积熵特征}
+
+图~\ref{fig:stage-metrics} 定量对比了六个阶段的文件体量与信息熵跃迁规律。从图~\ref{fig:stage-metrics}（a）可见，外层光盘镜像（$6.19\,\mathrm{MiB}$）与二阶加载库（$4.08\,\mathrm{MiB}$）构成了体积主体，而真正实施远程控制的四阶核心载荷仅占 $0.64\,\mathrm{MiB}$。从图~\ref{fig:stage-metrics}（b）可见，合法白程序因图标资源丰富而呈现极低信息熵（$2.665\,\mathrm{bits/byte}$）；进入二阶黑 DLL 后，受内部塞入的高压缩比 WinRAR 安装包驱动，整文件熵值陡升至 \keyhl{$7.925\,\mathrm{bits/byte}$}；三阶壳载荷因采用 Huffman 熵编码维持在 $7.929\,\mathrm{bits/byte}$；一旦完成静态解压还原，核心 Rust 代码熵值立即回落至常规编译态区间（$6.372\,\mathrm{bits/byte}$）。
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=168mm]{fig02_stage_metrics.pdf}
+  \caption{体积熵分布图}
+  \label{fig:stage-metrics}
+\end{figure}
+
+% ==============================================================================
+% 第 2 章 容器解析
+% ==============================================================================
+\section{容器解析}
+
+\subsection{归档块核验}
+
+在针对 WinRAR 历史高危漏洞（如 CVE-2023-38831 同名目录欺骗及 CVE-2025-8088 NTFS 备用数据流写入）的专项排查中，本文逐块解析了外层样本的全部 RAR5 头结构（起始魔数 \texttt{52 61 72 21 1A 07 01 00}，总长 $4{,}380{,}980\,\mathrm{B}$）。归档内仅存在 $4$ 个 CRC32 校验全部通过的标准块：主归档头 \texttt{MAIN}（偏移 \texttt{0x08}）、唯一文件块 \texttt{FILE}（偏移 \texttt{0x19}，压缩方式 \texttt{method=3}，非固实归档）、WinRAR 快速打开服务块 \texttt{QO}（偏移 \texttt{0x42d8c0}，长度 $89\,\mathrm{B}$）与结束块 \texttt{ENDARC}（偏移 \texttt{0x42d92c}，尾部剩余字节数为 $0$）。\keybold{文件头扩展区仅含标准 \texttt{HTIME} 时间记录，不存在重定向（\texttt{REDIR}）或 NTFS 备用流（\texttt{STM}）结构}，由此排除归档器零日利用，确认入口完全依赖社会工程交互。
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=168mm]{fig03_container_layout.pdf}
+  \caption{容器扇区图}
+  \label{fig:container-layout}
+\end{figure}
+
+\subsection{混合镜像表}
+
+流式解压得到的 \texttt{12.21裁员名单及补偿方案\_HR.img}（校验和 \texttt{CRC32 = 0x33d4ad1e}，精确尺寸 $6{,}488{,}064\,\mathrm{B}$，合 $3{,}168$ 个 $2{,}048\,\mathrm{B}$ 标准光盘扇区）由微软 \texttt{IMAPI2 (1.0)} 格式化器构造，卷标为 \texttt{DVD\_ROM}。图~\ref{fig:container-layout} 展示了外层 RAR5 物理块与内层镜像扇区的完整映射关系。
+
+由于 Windows 挂载混合镜像时优先读取 UDF 文件系统，部分高级攻击样本会在 ISO9660 与 UDF 中写入不同目录视图以欺骗静态扫描器。为此，本文分别解析了该镜像的 ISO9660 主卷描述符（扇区 $16$）、Joliet 辅助卷描述符（扇区 $17$）及 UDF 锚点与分区根目录（扇区 $256 \to 288 \to 290 \to 291$），三套目录表的比对结果如表~\ref{tab:iso-udf} 所示。
+
+\begin{table}[!htbp]
+  \centering
+  \caption{混合镜像 ISO9660/Joliet/UDF 三套目录表一致性核验表}
+  \label{tab:iso-udf}
+  \small
+  \begin{tabularx}{\textwidth}{L{28mm} L{26mm} R{16mm} R{22mm} L{22mm} Y}
+    \toprule
+    \textbf{Joliet / UDF 文件名} & \textbf{ISO9660 短名} & \textbf{起始 LBA} & \textbf{精确大小 (B)} & \textbf{属性标志} & \textbf{三视图一致性结论} \\
+    \midrule
+    \texttt{20261221.exe} & \texttt{20261221.EXE} & $301$ & $476{,}464$ & \texttt{0x00}（可见） & 三表完全一致，挂载后唯一可见项 \\
+    \rowcolor{HiBlue}
+    \texttt{Rainmeter.bin} & \texttt{RAINME\textasciitilde 1.BIN} & $534$ & $542{,}948$ & \texttt{0x01}（隐藏） & 三表一致置隐藏位，默认资源管理器不可见 \\
+    \rowcolor{HiYellow}
+    \texttt{Rainmeter.dll} & \texttt{RAINME\textasciitilde 1.DLL} & $800$ & $4{,}276{,}736$ & \texttt{0x01}（隐藏） & 三表一致置隐藏位，供白程序同目录侧加载 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\subsection{标记规避链}
+
+攻击者选择「RAR5 内嵌 IMAPI2 混合镜像」而非直接投放压缩 EXE，核心意图在于同时达成三项防御规避目标：
+\begin{pointlist}
+  \item \textbf{视觉极简欺骗}：ISO9660/Joliet 与 UDF 规范均支持原生文件隐藏标志（\texttt{flags=0x01} / \texttt{fchar=0x01}）。受害者在默认配置的 Windows 资源管理器中双击挂载镜像后，虚拟光驱盘符内仅显示单个名为 \texttt{20261221.exe} 的可执行图标，明显削弱受害者警惕性。
+  \item \textbf{信任标记弱化（T1553.005）}：现代浏览器下载文件均会写入 \texttt{Zone.Identifier} 标记（MotW），但将可执行体封入 \texttt{.img} 光盘镜像再嵌套进 \texttt{.rar} 后，经老旧解压工具解出并挂载光驱时，内核光盘驱动映射出的内部文件往往不继承外层 MotW，从而绕过 SmartScreen 初筛。
+  \item \textbf{只读介质锁定目录上下文}：虚拟光盘挂载后将白程序与两个隐藏黑件固定在同一根目录，确保白程序双击启动时的进程工作目录与模块所在目录恒包含恶意 \texttt{Rainmeter.dll}，避免受害者单拖出 EXE 导致侧加载失败。
+\end{pointlist}
+
+% ==============================================================================
+% 第 3 章 白加黑壳
+% ==============================================================================
+\section{白加黑壳}
+
+\subsection{白程序劫持}
+
+镜像内唯一可见的 \texttt{20261221.exe} 实为开源桌面美化工具 Rainmeter 官方发布的 \texttt{SkinInstaller.exe}（64 位 PE32+，编译时间 \texttt{2026-05-20 22:10:13 UTC}，原始 PDB 路径为 \texttt{SkinInstaller.pdb}）。静态校验其 \texttt{SECURITY} 目录（文件偏移 \texttt{0x71600}，长 $12{,}080\,\mathrm{B}$）可见完整的 GlobalSign / SignPath Foundation 代码签名链与 DigiCert 2025 时间戳签名，具备完整合法数字身份。
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=168mm]{fig04_sideload_stub.pdf}
+  \caption{侧加载保护图}
+  \label{fig:sideload-stub}
+\end{figure}
+
+该白程序之所以成为银狐团伙高频滥用的理想宿主，根源在于其极简的导入表设计：除 \texttt{KERNEL32.dll} 的 $3$ 个辅助函数（\texttt{SetErrorMode}、\texttt{GetCommandLineW}、\texttt{ExitProcess}）外，其唯一的外部业务导入即为同目录 \texttt{Rainmeter.dll} 的 \keyhl{\texttt{Ordinal \#8}}。进程初始化后无需解析任何参数或依赖外部配置文件，便直接通过 \texttt{jmp qword ptr [IAT]} 移交控制权，如图~\ref{fig:sideload-stub} 左侧链路所示。
+
+\subsection{保护壳膨胀}
+
+承担恶意承接任务的 \texttt{Rainmeter.dll}（内部导出名 \texttt{rustdll.dll}，编译时间 \texttt{2026-12-20 15:32:46 UTC}）综合实施了资源体积膨胀、自定义节保护壳与多宿主通用导出三项静态对抗手段：
+\begin{pointlist}
+  \item \textbf{整包签名软件资源膨胀}：该 DLL 总长 $4{,}276{,}736\,\mathrm{B}$，但其真正编译自 Rust 的 \texttt{.text} 代码节仅 $82{,}432\,\mathrm{B}$（占比 $1.93\%$），末段保护壳 \texttt{.stub} 仅 $30{,}720\,\mathrm{B}$（占比 $0.72\%$）。剩余高达 \keyhl{$4{,}106{,}352\,\mathrm{B}$（占比 $96.02\%$）}的体量均位于 \texttt{.rsrc} 节自定义资源 \texttt{/EXE/WINRAR-X64-700SCP/0} 中，经提取哈希（\texttt{SHA-256: 902098ca...1d149c36}）与证书核验，其为一整份带有 \texttt{win.rar GmbH} 官方 DigiCert 签名的 WinRAR 7.00 简体中文安装包。此类资源膨胀既可突破部分轻量级网关扫描体积上限，又能将合法软件字符串与签名片段混入样本，干扰基于统计特征的静态引擎。
+  \item \textbf{自定义 \texttt{.stub} 页保护壳}：在磁盘 PE 节表中，\texttt{.text} 节属性被刻意修改为 \texttt{0x40000020}（仅含读权限，缺少 \texttt{IMAGE\_SCN\_MEM\_EXECUTE} 执行位），而 DLL 入口点指向末段 \texttt{.stub}（\texttt{RVA 0x412d50}，残余 PDB 路径为 \texttt{D:\textbackslash Build\textbackslash analplug\textbackslash x64\textbackslash Release\textbackslash StubEx.pdb}）。运行时，\texttt{.stub} 内的初始化例程 \texttt{0x180412fe0} 读取位于 \texttt{0x412b05} 的 $13$ 项区块描述符表（每项 $28\,\mathrm{B}$），动态解析 \texttt{VirtualProtect} 将 \texttt{.text}（$7$ 个分区段）、\texttt{.rdata}（$3$ 段）与 \texttt{.data}（$3$ 段）还原至目标内存保护属性，最后依据 \texttt{0x395a - 0xfba = 0x29a0} 计算并跳转原始入口点。
+\end{pointlist}
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=168mm]{fig05_dll_bloat.pdf}
+  \caption{资源膨胀熵图}
+  \label{fig:dll-bloat}
+\end{figure}
+
+图~\ref{fig:dll-bloat} 从实测数据层面量化了这一特征：图~\ref{fig:dll-bloat}（a）直观揭示了 $96.02\%$ 的无效膨胀占比；图~\ref{fig:dll-bloat}（b）横向对比了白程序、黑加载库与核心载荷三个 PE 文件所有非零熵节区的信息熵，证明黑加载库的高熵值完全由 \texttt{.rsrc}（$7.959$）主导，而其 \texttt{.text}（$6.414$）与核心载荷 \texttt{.text}（$6.228$）均处于标准未加壳机器码熵区间。
+
+\begin{proposition}[资源膨胀对整文件信息熵的支配下界]
+  设可执行镜像由互斥字节分区 $\mathcal{S}$ 构成，各分区体积占比为 $w_k$、经验字节分布为 $\mathbf{p}_k$，则整文件 Shannon 信息熵恒满足凹性下界：
+  \begin{equation}
+    H_{\mathrm{total}} = H\!\Bigl(\sum_{k \in \mathcal{S}} w_k \mathbf{p}_k\Bigr) \ge \sum_{k \in \mathcal{S}} w_k H(\mathbf{p}_k) \ge w_{\mathrm{rsrc}}\, H(\mathbf{p}_{\mathrm{rsrc}}).
+  \end{equation}
+\end{proposition}
+\begin{proof}
+  由信息熵关于概率分布的严格凹性（Jensen 不等式）直接可得第一重不等式，第二重由各节区熵非负性成立。代入 \texttt{Rainmeter.dll} 实测数据：仅 \texttt{.rsrc} 节（$4{,}106{,}752\,\mathrm{B}$，占比 $w_{\mathrm{rsrc}} = 96.03\%$，节熵 $7.9588$）单项即贡献 $7.6425\,\mathrm{bits/byte}$，叠加全部 $8$ 个节区加权下界达 $7.8670\,\mathrm{bits/byte}$，最终实测整文件熵为 $7.9250\,\mathrm{bits/byte}$（含跨节混合增益 $+0.0580$）。由此从信息论层面证实：仅凭全文件高熵指标无法区分加壳代码与签名资源膨胀，必须按节区粒度分解检测。
+\end{proof}
+
+\subsection{算术虚拟机}
+
+\texttt{Rainmeter.dll} 共导出 $8$ 个符号（表~\ref{tab:dll-exports}），其命名覆盖了通用占位（\texttt{A1}–\texttt{A5}、\texttt{run}）、NVIDIA 驱动侧加载（\texttt{NvSmartMaxNotifyAppHWND}）以及 Vulkan/Rainmeter \texttt{Ordinal \#8}（\texttt{vkEnumerateInstanceVersion}），显示出该 Rust 加载器源自一套可批量适配多款白程序的模块化免杀模板。
+
+\begin{table}[!htbp]
+  \centering
+  \caption{\texttt{Rainmeter.dll}（\texttt{rustdll.dll}）多宿主导出函数表}
+  \label{tab:dll-exports}
+  \small
+  \begin{tabularx}{\textwidth}{C{14mm} L{44mm} L{20mm} Y}
+    \toprule
+    \textbf{序号} & \textbf{导出函数名} & \textbf{入口 RVA} & \textbf{调用机制与模板复用说明} \\
+    \midrule
+    $1\text{--}5$ & \texttt{A1}, \texttt{A2}, \texttt{A3}, \texttt{A4}, \texttt{A5} & \texttt{0x1182b}–\texttt{0x14067} & 通用占位导出，均经由 \texttt{fn\_ea00} 算术 VM 计算目标跳转 \\
+    $6$ & \texttt{NvSmartMaxNotifyAppHWND} & \texttt{0x1207e} & 适配 NVIDIA 相关白程序侧加载场景 \\
+    $7$ & \texttt{run} & \texttt{0x143ab} & 适配 \texttt{rundll32} 或通用加载入口 \\
+    \rowcolor{HiYellow}
+    $8$ & \texttt{vkEnumerateInstanceVersion} & \texttt{0x14361} & \textbf{本案命中入口}：直接对接 \texttt{20261221.exe} 的 \texttt{Ordinal \#8} 导入 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+静态反汇编 \texttt{vkEnumerateInstanceVersion} 及其派发函数 \texttt{0x18000ea00} 发现，所有导出入口均不直接包含 \texttt{call} 目标地址，而是向栈帧写入经运行期初始化的基准值与 $64$ 位常量，再调用 $5$ 字节定长指令虚拟机执行算术解码后间接跳转（Code~\ref{code:sideload-vm}）。完成跳转后，加载器依次调用 \texttt{GetModuleFileNameW}、\texttt{CreateFileW}、\texttt{ntdll!NtReadFile}、\texttt{VirtualAlloc} 与 \texttt{VirtualProtect}，将同目录隐藏的 \texttt{Rainmeter.bin} 整块读入内存并赋权执行。
+
+\begin{codebox}
+\begin{lstlisting}[language={[x86masm]Assembler}, caption={白程序侧加载、黑 DLL 五字节算术虚拟机反汇编核验\hfill\texttt{20261221.exe / Rainmeter.dll}}, label={code:sideload-vm}]
+; [Stage 1] 20261221.exe (SkinInstaller.exe) 主函数尾部 -> 直接跳入 Rainmeter.dll Ordinal #8
+0x140001283:  mov    rcx, rax                       ; rcx = 跳过可执行名后的命令行参数指针
+0x140001286:  add    rsp, 0x28
+0x14000128a:  jmp    qword ptr [rip + 0x1d8f]       ; IAT[Rainmeter.dll!Ordinal#8]
+
+; [Stage 2] Rainmeter.dll Export #8 (vkEnumerateInstanceVersion @ RVA 0x14361，关键指令节选)
+0x180014365:  mov    rax, qword ptr [rip + 0xd76c]  ; 读取由 DllMain 初始化的运行时动态槽位
+0x18001436c:  lea    r8,  [rsp + 0x20]              ; r8 = VM 寄存器基址（... 略去栈槽写入）
+0x180014374:  movabs rax, 0x511fa27bdba003e0        ; r8[1] = 混淆常量 1（... 略去写槽）
+0x180014382:  movabs rax, 0x8181d57cd1e0a542        ; r8[2] = 混淆常量 2（... 略去字节码入栈）
+0x18001439c:  call   0x18000ea00                    ; 执行 2 条 5B VM 指令（(b0^b1)-0x10）
+0x1800143a6:  jmp    qword ptr [rsp - 8]            ; 间接跳入由 VM 算出的真实加载例程
+\end{lstlisting}
+\end{codebox}
+
+% ==============================================================================
+% 第 4 章 反射解包
+% ==============================================================================
+\section{反射解包}
+
+\subsection{动态接口表}
+
+\texttt{Rainmeter.bin}（$542{,}948\,\mathrm{B}$）并非纯加密数据块，其头部偏移 \texttt{0x0000} 至 \texttt{0x0d3f}（共 $3{,}392\,\mathrm{B}$）是一段完整且未混淆的 x86-64 位置无关（PIC）反射式 PE 加载器 Shellcode。入口点（\texttt{0x0000}）保存参数后直接 \texttt{call 0x0a24} 进入加载主循环，其全流程如图~\ref{fig:reflective-flow} 所示。
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=168mm]{fig06_reflective_flow.pdf}
+  \caption{反射加载图}
+  \label{fig:reflective-flow}
+\end{figure}
+
+为避免在 Shellcode 中暴露明文 API 字符串，解析函数 \texttt{0x750} 通过 \texttt{mov rax, qword ptr gs:[0x60]} 读取进程环境块（PEB），顺 \texttt{InMemoryOrderModuleList} 遍历已加载模块，并调用 \texttt{0x71c} 对模块导出表名 $M$ 与函数名 $F$ 分别计算大小写不敏感（小写字母减 \texttt{0x20} 转大写）的 $32$ 位 \texttt{ROR-13} 滚动哈希，再以模 $2^{32}$ 之和比对目标常量：
+\begin{equation}
+  h_0 = 0,\quad h_{t+1} = \bigl(\mathrm{ROR}_{32}(h_t, 13) + \mathrm{Upper}(c_t)\bigr) \bmod 2^{32},\qquad
+  \mathcal{H}(M, F) = \bigl(h(M) + h(F)\bigr) \bmod 2^{32}.
+\end{equation}
+Algorithm~\ref{alg:ror13-resolve} 形式化给出了上述动态解析流程；本文据此静态重算验证了加载器使用的全部 $6$ 个目标哈希（表~\ref{tab:ror13}），实现 $100\%$ 精确命中。
+
+\begin{algorithm}[!htbp]
+\caption{PEB 遍历 ROR-13 滚动哈希动态接口解析算法}
+\label{alg:ror13-resolve}
+\begin{algorithmic}[1]
+\Require 目标 $32$ 位哈希常量 $H^{\star}$，当前线程 \texttt{gs:[0x60]} 指向的 PEB 结构
+\Ensure 命中导出函数的内存入口地址 $p_{\mathrm{fn}}$（若未命中返回 $\bot$）
+\State $\mathcal{L} \gets \algfn{ReadPebLdrList}(\texttt{gs:[0x60]})$ \Comment{顺 \texttt{InMemoryOrder} 链表遍历模块}
+\ForAll{模块节点 $m \in \mathcal{L}$}
+  \State $h_M \gets \algfn{Ror13Upper}(m.\text{ExportDllName})$ \Comment{调用 \texttt{0x71c}，对 \texttt{a--z} 减 \texttt{0x20}}
+  \ForAll{导出函数名 $f \in \algfn{ExportNames}(m.\text{DllBase})$}
+    \If{$(h_M + \algfn{Ror13Upper}(f)) \bmod 2^{32} = H^{\star}$}
+      \State \Return $m.\text{DllBase} + \algfn{ExportRva}(m, f)$ \Comment{命中表~\ref{tab:ror13} 中 $6$ 项核心 API}
+    \EndIf
+  \EndFor
+\EndFor
+\State \Return $\bot$
+\end{algorithmic}
+\end{algorithm}
+
+\begin{table}[!htbp]
+  \centering
+  \caption{\texttt{Rainmeter.bin} 反射加载器 \texttt{ROR-13} 动态 API 哈希还原表}
+  \label{tab:ror13}
+  \small
+  \begin{tabularx}{\textwidth}{C{16mm} L{26mm} L{26mm} L{44mm} Y}
+    \toprule
+    \textbf{调用偏移} & \textbf{哈希常量} & \textbf{所属模块} & \textbf{解析目标 API} & \textbf{加载器内用途} \\
+    \midrule
+    \texttt{0x0a3f} & \texttt{0x06be59b3} & \texttt{ntdll.dll} & \texttt{ZwAllocateVirtualMemory} & 为四阶 PE 镜像与解压缓冲区申请虚拟内存 \\
+    \texttt{0x0a49} & \texttt{0xefd09c4d} & \texttt{ntdll.dll} & \texttt{ZwProtectVirtualMemory} & 映射完成后按节表特性设置 \texttt{RX}/\texttt{RW} 属性 \\
+    \texttt{0x0a56} & \texttt{0x1a150489} & \texttt{ntdll.dll} & \texttt{ZwFreeVirtualMemory} & 映射完毕后释放临时明文缓冲（防内存取证） \\
+    \rowcolor{HiBlue}
+    \texttt{0x0a64} & \texttt{0xf8b7108d} & \texttt{kernel32.dll} & \texttt{LoadLibraryA} & 加载四阶核心 PE 依赖的 $24$ 个系统 DLL \\
+    \rowcolor{HiBlue}
+    \texttt{0x0a72} & \texttt{0x88f6b891} & \texttt{kernel32.dll} & \texttt{GetProcAddress} & 逐项填充四阶 PE 的导入地址表（IAT） \\
+    \texttt{0x0d19} & \texttt{0x4b3153e0} & \texttt{ntdll.dll} & \texttt{RtlExitUserThread} & 远控主入口返回后平滑退出当前线程 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\subsection{霍夫曼解压}
+
+完成 API 解析后，Shellcode 调用 \texttt{0x818} 从当前返回地址向后扫描最多 $512\,\mathrm{KiB}$ 空间，定位唯一满足四项字节校验约束的 $8$ 字节魔数头，并读取后续大端频表向量 $\mathbf{f} = (f_0,\dots,f_{255})$ 与明文长度 $L_{\mathrm{unp}}$，实测在偏移 \keyhl{$p_0 = \texttt{0x0d40}$} 处唯一命中魔数 \texttt{FE FA FF AE FF EE 77 FF}（流长 $L_c = 539{,}544\,\mathrm{B}$，抵达文件尾 \texttt{0x848e4}），严格满足守恒约束：
+\begin{equation}
+  B_{p_0} = \texttt{0xFE},\; B_{p_0+1} = \texttt{0xFA},\; B_{p_0+7} = \texttt{0xFF},\quad
+  \sum_{i=0}^{7} B_{p_0+i} = \texttt{0x708},\qquad
+  \sum_{s=0}^{255} f_s = L_{\mathrm{unp}} = 672{,}256.
+\end{equation}
+
+\begin{proposition}[魔数校验与大端频表长度守恒的确定性还原]
+  当流首 $1{,}028\,\mathrm{B}$ 头部（前 $1{,}024\,\mathrm{B}$ 为 $256$ 个大端 \texttt{uint32} 频次 $f_s$，后 $4\,\mathrm{B}$ 为大端明文长度 $L_{\mathrm{unp}}$）满足 $\sum_{s=0}^{255} f_s = L_{\mathrm{unp}}$ 时，按确定性最小堆归并顺序构造的前缀树唯一决定 $4{,}096$ 项 $12\text{-bit}$ 查找表，从而无需依赖原载荷内存布局即可在纯静态环境中逐字节无损还原目标镜像。
+\end{proposition}
+\begin{proof}
+  由 Kraft–McMillan 唯一可译前缀码性质，给定完整符号频次表 $\mathbf{f}$ 与固定平局打破规则（例程 \texttt{0xa0}/\texttt{0xec} 最小堆实现），码树拓扑与各字节码长完全确定；又因总解码符号数严格由 $L_{\mathrm{unp}} = 672{,}256$ 界定，末端字节对齐补零比特在输出满 $L_{\mathrm{unp}}$ 字节时立即截断，故静态解码结果与运行期内存解压结果按位恒等。
+\end{proof}
+
+解码例程 \texttt{0x49c} 随后按 MSB 优先顺序解码其余 $538{,}516\,\mathrm{B}$ 比特流（压缩比 $80.26\%$）。图~\ref{fig:rbin-entropy} 实证了该结构：图~\ref{fig:rbin-entropy}（a）的 $17$ 个 $32\,\mathrm{KiB}$ 块熵平稳在 $7.71\text{--}7.95$；图~\ref{fig:rbin-entropy}（b）的 $512\,\mathrm{B}$ 滑窗清晰刻画了 \texttt{0x0d40} 处从机器码（$5.75\text{--}6.22$）跌至频表谷底（$3.94$）再升至比特流（$7.34\text{--}7.56$）的边界指纹。
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=168mm]{fig07_rbin_entropy.pdf}
+  \caption{壳体边界图}
+  \label{fig:rbin-entropy}
+\end{figure}
+
+\subsection{无头重定位}
+
+解压出的 $672{,}256\,\mathrm{B}$ 核心载荷并非标准磁盘 PE：\keybold{其前 $60$ 字节 DOS 头部已被随机字节覆盖（首字节 \texttt{e1 6f 5d ad}，抹除 \texttt{MZ}），偏移 \texttt{e\_lfanew = 0x110} 处的 \texttt{PE\textbackslash 0\textbackslash 0} 签名亦被清零为 \texttt{00 00 00 00}}。反射加载器（\texttt{0xae5}–\texttt{0xd17}）刻意跳过魔数检查，直接按 \texttt{e\_lfanew} 定位可选头与 $5$ 个节表，完成镜像复制、基址重定位（同时处理 \texttt{IMAGE\_REL\_BASED\_DIR64} 与 \texttt{HIGHLOW}）、$24$ 库 IAT 修复、分节内存赋权及临时缓冲释放，最终以 \texttt{DLL\_PROCESS\_ATTACH} 调用核心载荷入口点 \texttt{RVA 0x8e7e0}。此举使传统依赖内存中搜索 \texttt{MZ}/\texttt{PE} 魔数的内存扫描器失效。由于其磁盘节表对齐偏移与虚拟地址存在显著差值（\texttt{.text}：\texttt{RVA 0x1000} $\leftrightarrow$ 文件 \texttt{0x400}；\texttt{.rdata}：\texttt{0x90000} $\leftrightarrow$ \texttt{0x8f200}；\texttt{.data}：\texttt{0x9f000} $\leftrightarrow$ \texttt{0x9d400}），静态提取阶段必须先按 \texttt{e\_lfanew} 映射节表方可按 RVA 精确寻址。
+
+综合全链四个阶段，Algorithm~\ref{alg:unpack-all} 形式化总结了本文实现的零落盘、确定性全链静态还原算法。
+
+\begin{algorithm}[!htbp]
+\caption{纯内存四阶段静态解包核心配置还原算法}
+\label{alg:unpack-all}
+\begin{algorithmic}[1]
+\Require 外层 RAR5 字节流 $\mathcal{A}$，固定 AES-128 密钥种子 $s_0 = \texttt{0xd533696385d84a23}$
+\Ensure 解压后核心载荷 $\mathcal{P}_4$（$672{,}256\,\mathrm{B}$），明文上线配置 $\mathcal{C}_{\mathrm{plain}}$（$2{,}708\,\mathrm{B}$）
+\State $\mathcal{I} \gets \algfn{StreamUnpackRar5}(\mathcal{A})$ \Comment{校验 \texttt{CRC32 = 0x33d4ad1e}，零磁盘落盘}
+\State $(\mathcal{E}_1, \mathcal{D}_2, \mathcal{B}_3) \gets \algfn{ParseHybridIsoUdf}(\mathcal{I})$ \Comment{交叉比对 ISO9660、Joliet 与 UDF 三套目录}
+\State $p_0 \gets \algfn{FindMarker}(\mathcal{B}_3, \texttt{0xFE}, \texttt{0xFA}, \texttt{0xFF}, \texttt{0x708})$ \Comment{实测命中偏移 $p_0 = \texttt{0x0d40}$}
+\State $L_c \gets \algfn{ReadU32LE}(\mathcal{B}_3, p_0 + 8)$ \Comment{压缩流长 $539{,}544\,\mathrm{B}$}
+\State $\mathcal{P}_4 \gets \algfn{HuffmanDecode12Bit}(\mathcal{B}_3[p_0+12 : p_0+12+L_c])$ \Comment{解析 $1{,}028\,\mathrm{B}$ 头并解压流}
+\State $\mathcal{V}_4 \gets \algfn{MapPeSections}(\mathcal{P}_4)$ \Comment{依 \texttt{e\_lfanew=0x110} 映射节表至 RVA}
+\State $k_{\mathrm{raw}} \gets \algfn{Aes128Ecb}(\mathcal{V}_4[\texttt{0x936a0}:\texttt{0x936d0}], \langle s_0, s_0 \rangle)[:41]$ \Comment{偏移 \texttt{0x928a0}，得 $41\,\mathrm{B}$ 主密钥}
+\State $\mathbf{M} \gets \mathcal{V}_4[\texttt{0x96041} : \texttt{0x96081}]$ \Comment{偏移 \texttt{0x95241}，读 \texttt{00 FF FF} 掩码}
+\State $\mathcal{C}_{\mathrm{plain}} \gets \algfn{MaskedChaCha20}(\mathcal{V}_4[\texttt{0x9f040}:\texttt{0x9fad4}], k_{\mathrm{raw}}[:32], k_{\mathrm{raw}}[:8], 1, \mathbf{M})$ \Comment{偏移 \texttt{0x9d440}}
+\State \Return $(\mathcal{P}_4, \mathcal{C}_{\mathrm{plain}})$
+\end{algorithmic}
+\end{algorithm}
+
+% ==============================================================================
+% 第 5 章 核心剖析
+% ==============================================================================
+\section{核心剖析}
+
+\subsection{双层密文链}
+
+解压还原的 \texttt{Server64.dll}（内部名 \texttt{ServerRs}，编译时间 \texttt{2026-12-17 14:04:50 UTC}）采用 Rust 编写并静态链接了完整网络加密栈，其敏感文本与上线配置受双层密码学机制保护，完整解密数据流如图~\ref{fig:crypto-pipeline} 所示。
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=168mm]{fig08_crypto_pipeline.pdf}
+  \caption{双层加解密图}
+  \label{fig:crypto-pipeline}
+\end{figure}
+
+第一层针对程序内所有敏感字符串：全库共存在 \keyhl{$727$ 处}对统一解密函数 \texttt{0x180062b81} 的调用。每次调用传入独立的两个 $64$ 位种子整数，由 \texttt{0x180062fb4} 按小端序拼装为 $128\text{-bit}$ 密钥，再由 \texttt{0x180062beb} 通过 \texttt{CPUID} 检测 AES-NI 硬件指令支持后执行 AES-128-ECB 分组解密。本文编写自动化寄存器追踪脚本批量还原了其中 $721$ 处调用（覆盖率 $99.17\%$，去重得 $564$ 条唯一字符串），完整暴露了其全部远控指令、持久化、协议错误提示与杀软对抗逻辑。
+
+第二层针对位于 \texttt{.data} 节 \texttt{RVA 0x9f040}（原始文件偏移 \texttt{0x9d440}）、总长 \texttt{0xa94}（$2{,}708\,\mathrm{B}$）的上线配置块。例程 \texttt{0x180005fe3} 先以种子 \texttt{0xd533696385d84a23} 解密 \texttt{.rdata} 节 \texttt{RVA 0x936a0}（文件偏移 \texttt{0x928a0}）得到 $41\,\mathrm{B}$ 主密钥串 \texttt{f5f+daefsda3f52sxzvcx0vfewfazvfcdsafd4169}，取前 $32\,\mathrm{B}$ 为密钥、前 $8\,\mathrm{B}$ 为 Nonce、初始计数器为 $1$，经包装函数 \texttt{0x18006258c} 调用 \texttt{0x18007b717} 执行 DJB 变体 ChaCha20。在异或前，样本对每 $64$ 字节密钥流块 $\mathbf{K}_b$ 与 \texttt{.rdata} 节 \texttt{RVA 0x96041}（文件偏移 \texttt{0x95241}）处的固定周期掩码 $\mathbf{M}$（\texttt{00 FF FF} 循环）实施逐字节位与：
+\begin{equation}
+  P_{64b + i} = C_{64b + i} \oplus \bigl(K_{b,i} \mathbin{\&} M_i\bigr),\qquad 0 \le i < 64,\quad M_i = \begin{cases}\texttt{0x00}, & i \equiv 0 \pmod{3}, \\ \texttt{0xFF}, & \text{其他}.\end{cases}
+\end{equation}
+
+\begin{proposition}[周期位掩码导致的密文零字节周期泄露]
+  当明文配置段包含连续空字符填充且掩码满足 $M_i = \texttt{0x00}$ 时，对应位置密文字节恒退化为明文本身（$C_{64b+i} = P_{64b+i}$），从而在静态分析阶段暴露高概率配置块边界。
+\end{proposition}
+\begin{proof}
+  由位运算恒等式可得，凡 $i \equiv 0 \pmod{3}$ 均有 $K_{b,i} \mathbin{\&} \texttt{0x00} = 0$，故 $C_{64b+i} = P_{64b+i}$。实测 \texttt{.data} 节 \texttt{RVA 0x9f040--0x9fad4}（文件偏移 \texttt{0x9d440--0x9ded4}）在每 $64\,\mathrm{B}$ 块内每 $3$ 字节均现 \texttt{0x00}（因 $64 \equiv 1 \pmod 3$，跨块边界呈连续 $2$ 字节零掩码），直接暴露该加密配置区。
+\end{proof}
+
+Code~\ref{code:chacha-dec} 给出经实测验证可 $100\%$ 逐字节还原明文配置块的 Python 静态解码实现，解析结果汇总于表~\ref{tab:c2-config}。
+
+\begin{codebox}
+\begin{lstlisting}[language=Python, caption={Server64.dll 周期掩码 DJB ChaCha20 上线配置静态还原代码\hfill\texttt{decode\_cfg.py : L1--L19}}, label={code:chacha-dec}]
+def decode_cfg(key32: bytes, nonce8: bytes, counter: int, data: bytes, mask64: bytes) -> bytes:
+    out = bytearray(len(data))
+    const = struct.unpack("<4I", b"expand 32-byte k")
+    kw, nw = struct.unpack("<8I", key32), struct.unpack("<2I", nonce8)
+    pos, ctr = 0, counter
+
+    while pos < len(data):
+        init = list(const) + list(kw) + [ctr & 0xFFFFFFFF, (ctr >> 32) & 0xFFFFFFFF, nw[0], nw[1]]
+        st = init[:]
+        for _ in range(10):
+            # 标准 ChaCha20 10 轮双倍四分之一轮（列轮 + 对角轮）
+            run_double_round(st)
+        ks = struct.pack("<16I", *[(st[i] + init[i]) & 0xFFFFFFFF for i in range(16)])
+        block_len = min(64, len(data) - pos)
+        for i in range(block_len):
+            out[pos + i] = data[pos + i] ^ (ks[i] & mask64[i])
+        pos += block_len
+        ctr += 1
+    return bytes(out)
+\end{lstlisting}
+\end{codebox}
+
+\begin{table}[!htbp]
+  \centering
+  \caption{\texttt{Server64.dll} 2,708 字节上线持久化配置全字段还原表}
+  \label{tab:c2-config}
+  \small
+  \begin{tabularx}{\textwidth}{L{22mm} L{34mm} L{44mm} Y}
+    \toprule
+    \textbf{结构偏移} & \textbf{字段定义} & \textbf{解密还原取值} & \textbf{攻击用途解析} \\
+    \midrule
+    \rowcolor{HiYellow}
+    \texttt{0x000--0x42f} & $4$ 组 C2 槽（步长 \texttt{0x10c}） & \texttt{43[.]134[.]215[.]206:2222}（\texttt{WS}） & $4$ 组主备槽位一致，归属腾讯云香港 AS132203 \\
+    \texttt{0x430 / 0x630} & 分组 / 活动标签 & \texttt{1220} / \texttt{1220} & 标识 12 月 20 日构建批次，用于 C2 面板分组统计 \\
+    \texttt{0x670 / 0x6d4} & 伪装显示名 / 服务名 & \texttt{USOPrivate Kit} / \texttt{USOPrivate} & 仿冒 Windows 更新编排服务 \texttt{UsoSvc} 混淆视听 \\
+    \texttt{0x864} & 持久化驻留根目录 & \texttt{C:\textbackslash Program Files\textbackslash Common Files} & 脱离虚拟光驱，建立长期驻留目录 \\
+    \rowcolor{HiBlue}
+    \texttt{0x92c--0xa57} & 重放白加黑三件套 & \texttt{SkinInstaller.exe} + \texttt{Rainmeter.dll/.bin} & 还原白文件原名，持久复现侧加载执行链 \\
+    \texttt{0xa80--0xa90} & 运行与重连标志 & \texttt{flag=1}, 间隔 $300{,}000\,\mathrm{ms}$, 块 $4{,}096\,\mathrm{B}$ & 控制驻留启用状态、$5$ 分钟重连周期与载荷偏移 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\subsection{远控通信栈}
+
+由解密字符串与配置解析函数 \texttt{0x18004cb89} 可知，\texttt{Server64.dll} 内置高度工程化的多协议传输层，除本次启用的 WebSocket（\texttt{WS}，含标准 \texttt{RFC 6455} \texttt{Sec-WebSocket-Accept} 握手校验与分片重组）外，还完整实现了 \texttt{TCP}、\texttt{HTTP}、\texttt{WSS} 以及基于 \texttt{UDP/KCP} 的弱网可靠传输通道。在安全层面上，样本调用 Windows CNG（\texttt{bcrypt.dll}）与证书库（\texttt{crypt32.dll}）实现了完整的 \textbf{TLS 1.3 握手状态机}，涵盖 \texttt{X25519} 密钥交换、\texttt{AES-GCM} 与 \texttt{CHACHA20\_POLY1305} 对称套件及 \texttt{RSA-PSS}/\texttt{ECDSA} 服务端 \texttt{CertificateVerify} 验签，可有效躲避基于明文特征或弱 SSL 指纹的边界深度包检测（DPI）。
+
+\subsection{提权防杀链}
+
+图~\ref{fig:server64-radial} 以核心载荷 \texttt{Server64.dll} 为中枢，通过空心圆环虚线辐射解耦了其六大功能子系统。右侧三项高危对抗模块（标记为玫瑰灰）集中体现了银狐团伙针对中文办公终端的强对抗特点：
+\begin{pointlist}
+  \item \textbf{多路 UAC 绕过与高权令牌接管}：解密串证实样本会先篡改自身 PEB 路径伪装为合法 \texttt{explorer.exe}，再调用 COM 提权 Moniker（\texttt{IFileOperation} \texttt{\{3AD05575-8857-4850-9277-11B85BDB8E09\}} 与 \texttt{ICMLuaUtil}/\texttt{bdeunlock.exe} \texttt{\{BDB57FF2-79B9-4205-9447-F5FE85F37312\}}）以及 Appinfo RPC ALPC 接口（UUID \texttt{201ef99a-7fa0-444c-9399-19ba84f12a1a}）实现无弹窗提权；同时结合 \texttt{UpdateProcThreadAttribute} 实施父进程 ID（PPID）欺骗，借助 \texttt{SeDebugPrivilege} 与 \texttt{SeTcbPrivilege} 窃取 \texttt{winlogon.exe}/\texttt{services.exe} 令牌，并导入 \texttt{NetUserAdd}、\texttt{NetLocalGroupAddMembers} 具备创建隐藏 \texttt{Administrators} 后门账户的能力。
+  \item \textbf{安全软件强对抗与 BYOVD 内核通道}：样本内置针对国内主流安全软件的专杀指令 \texttt{kill360}（锁定 \texttt{ZhuDongFangYu.exe}、\texttt{360Tray.exe}）与 \texttt{killqqpc}（锁定 \texttt{QQPCRTP.exe}、\texttt{QQPCTray.exe}），亦监测 Bitdefender（\texttt{bdservicehost.exe}），并解密出两处内核驱动设备符号链接 \keyhl{\texttt{\textbackslash\textbackslash.\textbackslash GoFly}} 与 \keyhl{\texttt{\textbackslash\textbackslash.\textbackslash\{F8284233-48F4-4680-ADDD-F8284233\}}}，表明其配合脆弱内核驱动（BYOVD）在内核态强行终结安全软件受保护进程。针对系统内置 Windows Defender，则通过 WMI 命名空间 \texttt{ROOT\textbackslash Microsoft\textbackslash Windows\textbackslash Defender} 修改 \texttt{MSFT\_MpPreference}，批量关闭实时防护、行为监控、脚本/归档/邮件扫描与云样本提交，并添加排除目录。
+  \item \textbf{防查杀蓝屏保护与 WFP 断网控制}：载荷静态导入 \texttt{ntdll!RtlSetProcessIsCritical}，激活后若运维人员在常规系统下强行结束木马进程将直接引发系统蓝屏（BSOD）；同时导入 $12$ 项 \texttt{fwpuclnt.dll} 底层 Windows 过滤平台（WFP）接口，可动态下发 \texttt{BlockAllOutboundIPv4} 或按进程阻断规则，定向切断安全软件特征库升级信道。
+\end{pointlist}
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=168mm]{fig09_server64_radial.pdf}
+  \caption{核心辐射图}
+  \label{fig:server64-radial}
+\end{figure}
+
+\subsection{专项窃密态}
+
+除传统远控插件（表~\ref{tab:rat-modules}）外，该样本具备两项极具经济犯罪指向性的深度定制能力：一是\textbf{硬件加速低延迟屏幕劫持与隐私黑屏}（\texttt{xscreen}），通过 DXGI/D3D11 捕获桌面并优先调用 NVIDIA（\texttt{nvEncodeAPI64.dll}）、AMD（\texttt{amfrt64.dll}）、Intel QuickSync（\texttt{libvpl.dll}/\texttt{libmfxhw64.dll}）或软编 \texttt{x264.dll} 进行 H.264 推流，同时可弹出 \texttt{PrivacyScreenClass} 全屏黑屏遮罩并调用 \texttt{BlockInput} 锁死键鼠，便于攻击者在受害者毫无察觉的后台完成网银或加密钱包转账操作；二是\textbf{Telegram 桌面端专项窃密与内存补丁}（\texttt{xtginfo}），一方面调用 \texttt{rar.exe a "tdata\_<ID>.rar" ... -m5} 打包窃取 \texttt{tdata\textbackslash key\_datas}、\texttt{settingss} 及最多 $5$ 组多账号会话目录（\texttt{D877F783D5D3EF8C} 等），另一方面在内存中依据字节特征码定位运行中 \texttt{Telegram.exe} 的 \texttt{ProxyIcon::paintEvent} 函数并实施热补丁，隐蔽隐藏代理图标。
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=168mm]{fig10_api_surface.pdf}
+  \caption{导入接口图}
+  \label{fig:api-surface}
+\end{figure}
+
+图~\ref{fig:api-surface} 对 \texttt{Server64.dll} 静态导入的全部 $24$ 个系统库、共 $412$ 项 API 进行了实测计数与能力聚类：进程/内存基础接口占 $31.1\%$（$128$ 项），屏控/键鼠/剪贴板接口达 $25.2\%$（$104$ 项），权限/服务/日志/账户接口占 $15.3\%$（$63$ 项），网络/WFP 防火墙/CNG 加密接口占 $16.0\%$（$66$ 项），其余 $12.4\%$（$51$ 项）为 COM/RPC/卷影及运行库接口（五类精确闭合 $412$ 项），从底层导入面实证支撑了其「强远控 + 强对抗 + 强窃密」的三重威胁定性。
+
+\begin{table}[!htbp]
+  \centering
+  \caption{\texttt{Server64.dll} 核心插件能力行为证据矩阵表}
+  \label{tab:rat-modules}
+  \small
+  \begin{tabularx}{\textwidth}{L{22mm} L{34mm} Y}
+    \toprule
+    \textbf{模块分类} & \textbf{内部指令 / 标识} & \textbf{解密字符串与系统调用实证依据} \\
+    \midrule
+    屏幕与视听 & \texttt{xscreen} / \texttt{xvideo} / \texttt{xchat} & DXGI/D3D11 + H.264 硬编推流；\texttt{PrivacyScreenClass} 黑屏遮罩；DirectShow 摄像头偷拍；\texttt{ServerRsChatWnd} 远程弹窗对话 \\
+    \rowcolor{HiBlue}
+    键录与剪贴板 & \texttt{xkeylog} / \texttt{CutActiveRs} & \texttt{SetWindowsHookExW} 与 \texttt{SetClipboardViewer} 监控窗口标题、按键与剪贴板内容，缓存于 \texttt{C:\textbackslash Windows\textbackslash PLA\textbackslash temp} \\
+    系统与内网 & \texttt{xfile} / \texttt{xshell} / \texttt{xproxy} / \texttt{xjoin} / \texttt{xregistry} / \texttt{xservice} / \texttt{xtask} / \texttt{xsoft} & 完整文件管理、交互式 Cmd Shell、注册表/服务/计划任务/已装软件枚举、TCP 内网代理穿透及 \texttt{VSSAPI.DLL} 卷影拷贝访问 \\
+    日志与防墙 & \texttt{xevlog} / \texttt{xnetstat} & \texttt{wevtapi.dll} 与 \texttt{ClearEventLogW} 查删 Application/System/Security 日志；\texttt{fwpuclnt.dll} 动态下发 WFP 阻断规则 \\
+    \rowcolor{HiYellow}
+    窃密与反分析 & \texttt{xtginfo} / 进程黑名单 & 打包 $5$ 账号 \texttt{tdata} 并补丁 \texttt{ProxyIcon::paintEvent}；监控 \texttt{procexp64}、\texttt{ProcessHacker}、\texttt{Procmon64}、\texttt{x64dbg}、\texttt{ollydbg}、\texttt{autoruns}、\texttt{tcpview64}、\texttt{qmhunt} 等 $14$ 款分析工具 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+经由 \texttt{.rdata} 节只读抽取验证，上述反分析进程黑名单精确包含 $14$ 款常用调试、进程与行为监控工具：\texttt{procexp.exe}、\texttt{qmhunt.exe}、\texttt{procexp64.exe}、\texttt{x32dbg.exe}、\texttt{userassistview.exe}、\texttt{lastactivityview.exe}、\texttt{tcpview64.exe}、\texttt{x64dbg.exe}、\texttt{ProcessHacker.exe}、\texttt{autoruns.exe}、\texttt{tcpview.exe}、\texttt{handle.exe}、\texttt{ollydbg.exe} 及 \texttt{Procmon64.exe}。样本运行期轮询进程列表并在命中上述分析环境时触发规避动作。
+
+% ==============================================================================
+% 第 6 章 样本溯源
+% ==============================================================================
+\section{样本溯源}
+
+\subsection{家族血缘}
+
+基于全库 $721/727$ 处 AES-128-ECB 解密串（$564$ 条唯一字符串）、应用层网络帧结构与 BYOVD IOCTL 调用链的反汇编结果，结合公开威胁情报交叉核验，本文确认本案载荷精确归属于 \keyhl{\texttt{VulcanRAT207}} 远控家族的 2026 年 12 月 Rust 迭代版（内部工程名 \texttt{ServerRs} / \texttt{Server64.dll}）。其代码基因与安全厂商 Morphisec 于 2026 年 10 月披露的 \texttt{VulcanRAT207.A/.B}（关联 Proofpoint 追踪集群 \texttt{TA4922} / 银狐 Silver Fox 生态）呈 \keybold{10 维字节级/符号级 1-to-1 重合}（表~\ref{tab:vulcan-lineage}）。
+
+\begin{table}[!htbp]
+  \centering
+  \caption{\texttt{VulcanRAT207} 家族十维字节级代码血缘核验表}
+  \label{tab:vulcan-lineage}
+  \small
+  \begin{tabularx}{\textwidth}{C{8mm} L{26mm} L{54mm} Y}
+    \toprule
+    \textbf{维} & \textbf{比对维度} & \textbf{公开基线 \texttt{VulcanRAT207.A/.B} (2026-10)} & \textbf{本案实测 \texttt{Server64.dll} / \texttt{Rainmeter.dll} (2026-12)} \\
+    \midrule
+    \rowcolor{HiYellow}
+    1 & 协议魔数帧头 & $50\,\mathrm{B}$（\texttt{0x32}）头，偏移 \texttt{0x2E} 魔数 \texttt{0x02072024} & \texttt{0x18003fc7f} 构造 \texttt{0x32} 头并写入 \texttt{0x02072024}（\texttt{.text} 共 $10$ 处硬编码，\texttt{0x18006217e} 强校验） \\
+    \rowcolor{HiBlue}
+    2 & 工程代号互斥 & 单实例互斥体前缀 \texttt{analplug<suffix>} & Stage 2 \texttt{.stub} 残余 \texttt{D:\textbackslash Build\textbackslash analplug\textbackslash...\textbackslash StubEx.pdb}；Stage 4 含 \texttt{analplug} 互斥体（\texttt{0x67148}）及 \texttt{analplugChatImgPopupImage} \\
+    3 & 持久化伪装 & 注册 \texttt{USOPrivate} / \texttt{USOPrivate Kit}，目录 \texttt{Common Files} & 配置偏移 \texttt{0x670/0x6d4/0x864} 完整还原相同服务名、目录与计划任务 \texttt{ServerRsLogon} \\
+    4 & 内部标识符 & \texttt{SERVER\_RS\_WS\_PATH}、\texttt{ServerRsChatWnd}、\texttt{CutActiveRs}、\texttt{PrivacyScreenClass}、\texttt{ServerRsLogon} & 解密串原样命中全部 $5$ 项标识，新增 \texttt{SERVER\_RS\_ENDPOINT} / \texttt{NO\_AUTO\_PUSH} / \texttt{LOG} \\
+    \rowcolor{HiYellow}
+    5 & BYOVD 驱动 1 & \texttt{\textbackslash\textbackslash.\textbackslash\{F8284233-48F4-4680-\allowbreak ADDD-F8284233\}}（\texttt{PoisonX}），IOCTL \texttt{0x22E010} / \texttt{0x22E008} & 相同设备路径；\texttt{0x1800667b3} 传入 \texttt{0x22E010} 杀 PPL/EDR，\texttt{0x180067acb} 传入 \texttt{0x22E008} 注册 C2 端口 \\
+    \rowcolor{HiBlue}
+    6 & BYOVD 驱动 2 & \texttt{\textbackslash\textbackslash.\textbackslash GoFly}（\texttt{GoFly64.sys}，南京偲言睿签名），IOCTL \texttt{0x12227A} & \texttt{0x180066844} 在 PoisonX 后无缝降级调用 \texttt{0x12227A}（传 $4\,\mathrm{B}$ PID），\texttt{0x18002ba99} 循环调 \texttt{0x1221FA} \\
+    7 & WFP 会话命名 & \texttt{NetstatBlockSession} / \texttt{BlockAllTrafficSession} & 解密串 \texttt{0x120d7}–\texttt{0x20047} 原样还原两会话名及 \texttt{BlockAllOutboundIPv4/6} \\
+    8 & 侧加载导出残余 & 滥用 Intel \texttt{vulkaninfo-64.exe} 侧加载 \texttt{vkEnumerateInstanceVersion} & \texttt{Rainmeter.dll} 导出 \texttt{\#8} 保留 \texttt{vkEnumerateInstanceVersion}（\texttt{0x14361}），复用模板对接 \texttt{SkinInstaller.exe} \\
+    9 & 多协议加密栈 & Raw TCP + HTTP/1.1 WS（v13）+ UDP/KCP & 延续 TCP/HTTP/WS/UDP-KCP，并内置 CNG TLS 1.3 客户端/服务端状态机（\texttt{WSS}） \\
+    10 & 高危插件体系 & SYSTEM 提权、黑屏遮罩、屏流、键录 & 覆盖 $17$ 个 \texttt{x*} 插件（\texttt{xscreen} 硬编、\texttt{xtginfo} 窃密补丁、COM/Appinfo 提权、蓝屏防杀） \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+协议魔数 \texttt{0x02072024} 按小端序对应日期 \texttt{2024-02-07}，其高 $16$ 位 \texttt{0x0207} 即为家族命名由来；而跨阶段共现的 \texttt{analplug} 工程代号（Stage 2 \texttt{.stub} RSDS 路径 \texttt{D:\textbackslash Build\textbackslash analplug\textbackslash x64\textbackslash Release\textbackslash StubEx.pdb}、GUID \texttt{481ce378-18f2-4037-b4c4-9bbc9028088d} 与 Stage 4 互斥体前缀及弹窗类名 \texttt{analplugChatImgPopupImage}）排除了外购商业加壳器拼装假设，证实二阶保护壳与四阶远控出自同一内部工程。同时，\texttt{Rainmeter.dll} 导出 \texttt{\#8} 保留 \texttt{vkEnumerateInstanceVersion} 一事直接揭示了该多宿主模板从 2026 年 10 月 Intel \texttt{vulkaninfo-64.exe} 平滑切换至 Rainmeter \texttt{SkinInstaller.exe} 的演化路径（图~\ref{fig:lineage-evo}）。
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=168mm]{fig11_lineage_evolution.pdf}
+  \caption{家族演进图}
+  \label{fig:lineage-evo}
+\end{figure}
+
+\subsection{构建时序}
+
+交叉取证全部阶段的 PE 头、Rich Header、Debug Directory、导出表时间戳、RAR5 \texttt{HTIME} 与 ISO9660/UDF 卷描述符（表~\ref{tab:build-meta}）表明：Stage 2 与 Stage 4 均采用 \keyhl{MSVC Linker \texttt{14.52}} 链接且均主动剥离了 Rich Header 以规避编译器组合聚类，但开发者在 \texttt{.stub} 保护壳 Release 配置中漏删 RSDS 块，暴露了完整本地构建路径与唯一 GUID。
+
+\begin{table}[!htbp]
+  \centering
+  \caption{全链构建时间戳、链接器版本、调试块指纹对照表}
+  \label{tab:build-meta}
+  \small
+  \begin{tabularx}{\textwidth}{L{24mm} L{30mm} L{26mm} Y}
+    \toprule
+    \textbf{阶段对象} & \textbf{北京时间 (UTC+8)} & \textbf{链接器 / 工具} & \textbf{Rich Header / Debug / 签名指纹} \\
+    \midrule
+    Stage 1 白程序 & \texttt{2026-05-21 06:10:13} & MSVC \texttt{14.44} & Rich MD5 \texttt{3130fcd5...}；RSDS \texttt{241f5a94...}（\texttt{SkinInstaller.pdb}）；SignPath 有效签名 \\
+    \rowcolor{HiBlue}
+    Stage 4 核心核 & \texttt{2026-12-17 22:04:50} & \textbf{MSVC \texttt{14.52}}（Rust） & 主动剥离 Rich Header；留存 POGO（$680\,\mathrm{B}$）；抹除 \texttt{MZ/PE} 头；Imphash \texttt{e070d327...} \\
+    \rowcolor{HiYellow}
+    Stage 2 黑加载 & \texttt{2026-12-20 23:32:46} & \textbf{MSVC \texttt{14.52}}（Rust+C++） & 剥离 Rich Header；导出时间戳 \texttt{0xFFFFFFFF}；\texttt{.stub} 残余 GUID \texttt{481ce378-...-9bbc9028088d} \\
+    Stage 0b 镜像 & \texttt{2026-12-21 11:05:17} & \texttt{IMAPI2 (1.0)} & ISO9660 PVD 按 UTC 写入，卷标 \texttt{DVD\_ROM}，三视图统一置黑件 \texttt{0x01} 隐藏位 \\
+    Stage 0a 归档 & \texttt{2026-12-21 \textasciitilde 11:05} & WinRAR 5.x+ & 标准 RAR5（\texttt{method=3}，含 \texttt{QO} 块），无路径穿越或 ADS 漏洞利用 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+图~\ref{fig:timeline-pipe} 量化了该团伙高度规律的 UTC+8 三节点工业化构建间隔（图~\ref{fig:timeline-pipe}a）与本次逆向溯源证据闭合率（图~\ref{fig:timeline-pipe}b）：12 月 17 日夜间 22:04 CST 编定核心主干 \texttt{Server64.dll}；间隔 $73.5\,\mathrm{h}$ 后于 12 月 20 日深夜 23:32 CST 编译带 \texttt{1220} 批次标签与 $96.02\%$ 膨胀的 \texttt{Rainmeter.dll}；再隔 $11.5\,\mathrm{h}$ 于 12 月 21 日周一 11:05 CST（全链总跨度 $85.0\,\mathrm{h}$）封入 \texttt{IMAPI2} 镜像立即热投。
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=168mm]{fig12_timeline_pipeline.pdf}
+  \caption{构建时序图}
+  \label{fig:timeline-pipe}
+\end{figure}
+
+此外，解码后的核心代码暴露出鲜明的简体中文研发画像与个人编码习惯：
+\begin{pointlist}
+  \item \textbf{原生简体中文工程日志}：自研传输层包含 $70$ 余条地道简体中文报错（如「\texttt{WS RSV 位非零}」「\texttt{TLS 服务端握手飞行过大}」「\texttt{TLS 证书 SPKI 编码失败}」「\texttt{UDP/KCP 对端失联}」「\texttt{旧 join listener 未退出}」「\texttt{没有可用的上线地址}」），并沿用国内远控生态标志性的主机活跃度双字标识「\texttt{闲}」/「\texttt{忙}」（\texttt{0x16d37}/\texttt{0x16e07}）。
+  \item \textbf{密码学实现怪癖（Code Authorship Quirk）}：在 \texttt{0x18007ba8a} $\to$ \texttt{0x18007b717} 的 ChaCha20 封装中，上层构造了 $12\,\mathrm{B}$ Nonce 缓冲，底层却按 DJB $8\,\mathrm{B}$ 布局初始化状态矩阵（\texttt{state[12]=1}、强制清零 \texttt{state[13]=0}，仅取前 $8\,\mathrm{B}$ 填入 \texttt{state[14..15]} 并静默丢弃后 $4\,\mathrm{B}$），叠加配置解密端的 \texttt{00 FF FF} 周期掩码，构成极难偶然撞车的作者级代码基因。
+  \item \textbf{联调环境变量遗留}：载荷保留 \texttt{SERVER\_RS\_ENDPOINT}、\texttt{SERVER\_RS\_WS\_PATH}、\texttt{SERVER\_RS\_NO\_AUTO\_PUSH}、\texttt{SERVER\_RS\_LOG}（前缀 \texttt{[server\_rs]}）四项开发联调环境变量，以及 \texttt{C:\textbackslash Users\textbackslash Public\textbackslash Desktop\textbackslash C2}、\texttt{\textbackslash cp.cfg}、\texttt{\textbackslash install.lock} 等测试残留路径。
+\end{pointlist}
+
+\subsection{指纹矩阵}
+
+针对跨批次情报库狩猎与样本聚类需求，表~\ref{tab:hash-cluster} 汇总了全链六阶段实体的 MD5、SHA-256 及高稳定度跨批次辅助指纹（Imphash、代码节哈希与 RSDS GUID）。由于攻击者每轮通常仅替换诱饵、\texttt{.rsrc} 膨胀包或 $2{,}708\,\mathrm{B}$ \texttt{.data} 配置区，Stage 2 \texttt{.stub} 节（\texttt{cd563d13...}）、Stage 3 前 $3{,}392\,\mathrm{B}$ 反射 Shellcode（\texttt{05e2ddb9...}）及 Stage 4 \texttt{.text} 代码节（\texttt{6eb35af6...}）与 Imphash（\texttt{e070d327...}）是最稳定的同源拓线锚点。表~\ref{tab:mitre-map} 同步给出全链 MITRE ATT\&CK 战术技术映射。
+
+\begin{table}[!htbp]
+  \centering
+  \caption{全链样本多维哈希、节区指纹跨批次关联基准表}
+  \label{tab:hash-cluster}
+  \footnotesize
+  \begin{tabularx}{\textwidth}{L{22mm} L{28mm} L{48mm} Y}
+    \toprule
+    \textbf{阶段对象} & \textbf{MD5} & \textbf{SHA-256} & \textbf{高稳定度跨批次关联锚点} \\
+    \midrule
+    Stage 0a RAR5 & \texttt{ba60cfbf703f96f2...} & \texttt{b2ce20d981cb250320522e3814cc097b}\newline\texttt{2ae48bc16604b00bae96db6d43f28905} & SHA-1 \texttt{cf48f19b52c77e1a...}（$4{,}380{,}980\,\mathrm{B}$） \\
+    Stage 0b IMG & \texttt{112860b54e609dee...} & \texttt{ac1a38b638c088be818f2c2c0aa5ba6f}\newline\texttt{fb3fcd5fbb96b36a981837ecc86ba913} & \texttt{CRC32 = 0x33d4ad1e}；IMAPI2 \texttt{DVD\_ROM} \\
+    Stage 1 白 EXE & \texttt{d43925daee633bf9...} & \texttt{2f05f62e970cc03a5efb97baa7fe2357}\newline\texttt{24c741a1a2b692f5e0a3c09e206a82ad} & Imphash \texttt{d1c635d2dd9d0f09293048819fd6e737}（合法白件） \\
+    \rowcolor{HiBlue}
+    Stage 2 黑 DLL & \texttt{9a3ded901a79d2b3...} & \texttt{69d8b21056a01fc932359b0c0a92d203}\newline\texttt{58d401d942730dfbbad915ced8da7ca9} & Imphash \texttt{d8a56ae164fdd785efc04449f0e32597}；\texttt{.stub} SHA-256 \texttt{cd563d13...7a6a758}；RSDS \texttt{481ce378-...-9bbc9028088d} \\
+    Stage 3 反射壳 & \texttt{4c7a6d826a4d09ce...} & \texttt{ed84b07297741594c6e4d6cad36e9fbb}\newline\texttt{36a2ad440902a5fec803b33b9ef838d8} & 前 $3{,}392\,\mathrm{B}$ Shellcode SHA-256 \texttt{05e2ddb9...d2834a414} \\
+    \rowcolor{HiYellow}
+    Stage 4 核心核 & \texttt{adea0decc8b81fb6...} & \texttt{9af2010ccf6d4f10fbf40ac242972af3}\newline\texttt{6710db8a01cbd7469836efcd5d82ffec} & Imphash \texttt{e070d32733adc769d47136d139b1d5e2}；\texttt{.text} SHA-256 \texttt{6eb35af6...41a2f9e9}；\texttt{.rdata} \texttt{23195c8e...471eb12d} \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\begin{table}[!htbp]
+  \centering
+  \caption{全链 MITRE ATT\&CK 战术技术行为映射表}
+  \label{tab:mitre-map}
+  \small
+  \begin{tabularx}{\textwidth}{L{24mm} L{34mm} Y}
+    \toprule
+    \textbf{战术阶段} & \textbf{技术编号} & \textbf{本案实测技术载体} \\
+    \midrule
+    Initial Access & \texttt{T1566.001} / \texttt{T1204.002} & 职场裁员诱饵 RAR5 + 双击挂载 \texttt{.img} 后唯一可见 \texttt{20261221.exe} \\
+    Persistence & \texttt{T1543.003} / \texttt{T1053.005} / \texttt{T1136.001} & \texttt{Common Files} 重放三件套，注册 \texttt{USOPrivate} 服务、\texttt{ServerRsLogon} 任务，导入 \texttt{NetUserAdd} \\
+    Privilege Escalation & \texttt{T1548.002} / \texttt{T1134.001/.004} & PEB 伪装 \texttt{explorer.exe} + COM Moniker + Appinfo RPC + PPID 欺骗窃取 \texttt{winlogon} 令牌 \\
+    \rowcolor{HiBlue}
+    Defense Evasion & \texttt{T1553.005} / \texttt{T1574.002} / \texttt{T1027} / \texttt{T1620} / \texttt{T1562.001/.004} / \texttt{T1070.001} & MotW 弱化；$96.02\%$ WinRAR 膨胀；\texttt{.stub} 壳；无头 Huffman 反射；双 BYOVD（\texttt{PoisonX} \texttt{0x22E010} / \texttt{GoFly} \texttt{0x12227A}）；WMI 关 Defender；WFP 断网；蓝屏防杀；清日志；$14$ 进程黑名单 \\
+    Cred / Collection & \texttt{T1056.001} / \texttt{T1528} / \texttt{T1113} / \texttt{T1125} & \texttt{xkeylog} / \texttt{CutActiveRs}；\texttt{xtginfo} 打包 $5$ 账号 \texttt{tdata} 并补丁 \texttt{ProxyIcon}；H.264 硬编屏流 + \texttt{PrivacyScreenClass} 黑屏 \\
+    \rowcolor{HiYellow}
+    C2 / Proxy & \texttt{T1071.001} / \texttt{T1573.001/.002} / \texttt{T1090} & \texttt{43[.]134[.]215[.]206:2222} 裸 IP WS + $50\,\mathrm{B}$ 帧头（\texttt{0x02072024}）；CNG TLS 1.3 / KCP；\texttt{xproxy}/\texttt{xjoin} 中继；\texttt{8[.]8[.]8[.]8:80} 连通探测 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+% ==============================================================================
+% 第 7 章 网络溯源
+% ==============================================================================
+\section{网络溯源}
+
+\subsection{节点画像}
+
+检索 \texttt{Server64.dll} 全部 $2{,}708\,\mathrm{B}$ 解密配置及 $564$ 条唯一字符串确认：本样本未启用任何域名、DGA 算法或第三方云存储死信箱，全部 $4$ 组主备槽位均直指裸 IPv4 端点 \keyhl{\texttt{43[.]134[.]215[.]206:2222}}（仅辅以 \texttt{8[.]8[.]8[.]8:80} 作本地外网出口网卡探测）。依托 APNIC RDAP、RIPEstat、MaxMind、公开 DNS、CT 日志及 Shodan InternetDB 等纯被动第三方数据源（零主动探测流量），本文构建了目标节点及其历史参照节点（2026 年 10 月 \texttt{VulcanRAT207.A} 披露 C2 \texttt{61[.]18[.]208[.]27:8888}）的完整网络拓扑画像（图~\ref{fig:infra-topo}、表~\ref{tab:infra-dossier}）。
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=168mm]{fig13_infra_topology.pdf}
+  \caption{网络溯源图}
+  \label{fig:infra-topo}
+\end{figure}
+
+\begin{table}[!htbp]
+  \centering
+  \caption{目标 \texttt{C2} 被动网络档案、跨批次演进对照表}
+  \label{tab:infra-dossier}
+  \small
+  \begin{tabularx}{\textwidth}{L{28mm} L{66mm} Y}
+    \toprule
+    \textbf{基础设施维度} & \textbf{本案节点（2026-12，\texttt{ServerRs}）} & \textbf{历史参照（2026-10，\texttt{VulcanRAT207.A}）} \\
+    \midrule
+    \rowcolor{HiYellow}
+    C2 端点与端口 & \texttt{43[.]134[.]215[.]206:2222}（裸 IP WS，$4/4$ 槽一致） & \texttt{61[.]18[.]208[.]27:8888}（裸 IP WS，四位叠号端口） \\
+    ASN 与前缀 & \texttt{AS132203}（\texttt{TENCENT-NET-AP-CN}），\texttt{43[.]134[.]192[.]0/19} & \texttt{AS22160}（INIsmart），IPXO 租用 \texttt{61[.]18[.]208[.]0/24} \\
+    登记实体与区位 & \texttt{ACEVILLEPTELTD-SG}（腾讯云海外），\textbf{中国香港} & IPXO HK，\textbf{中国香港}（\texttt{Asia/Hong\_Kong}） \\
+    路由与 DNS / CT & RIPE RIS $324/324$（$100\%$）；RPKI \texttt{unknown}；PTR \texttt{NXDOMAIN}；CT $0$ 条（无公开证书） & 残余 PTR \texttt{cm61-18-208-27.hkcable.com.hk} \\
+    \rowcolor{HiBlue}
+    Shodan 被动端口 & \texttt{135} (MSRPC)、\texttt{445} (SMB, \texttt{CVE-2020-0796})、\texttt{3389} (RDP, \texttt{self-signed})、\texttt{5985}/\texttt{47001} (WinRM) & 2026-12 复查返回 \texttt{404}（披露后已下线退役） \\
+    滥用处置通道 & \texttt{IRT-ACEVILLEPTELTD-SG}：\texttt{abuse[@]tencent[.]com}、\texttt{qcloud\_net\_duty[@]tencent[.]com} & 已回收下线 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+被动测绘证据清晰勾勒出该团伙的四项运营特征：
+\begin{pointlist}
+  \item \textbf{面向公网暴露 RDP 的 Windows Server 主控架构}：Shodan InternetDB 被动缓存实证目标主机开放 \texttt{135/445/3389/5985/47001} 五个典型 Windows Server 管理端口（附自签名 RDP 证书与 SMB \texttt{CVE-2020-0796} 标记）。区别于 Linux 命令行 C2 框架，银狐 / \texttt{VulcanRAT} 生态长期依赖 Windows 原生桌面 GUI 主控端实时操控 \texttt{xscreen} 推流、黑屏遮罩与 Telegram 窃密，操作手习惯直租腾讯云香港 Windows CVM 并开放公网 RDP 登录，呈现「重免杀开发、轻 C2 安全组收敛」的低 OPSEC 运营特征。
+  \item \textbf{端口 \texttt{2222} 未入缓存印证 24 小时热启快打}：加载器编译于 12 月 20 日 23:32 CST、诱饵打包于 12 月 21 日 11:05 CST，而 Shodan 尚未捕获 \texttt{2222} 端口，印证该监听服务在 24 小时内现启且仅响应合规 RFC 6455 与 \texttt{0x02072024} 报文；叠加 $4/4$ 槽全填单一裸 IP 与历史 C2 披露即退役（\texttt{404}），符合一次性「曝光即弃（Burn-after-use）」的一线入口主机定位。
+  \item \textbf{常规弹性公网池散租单机}：对同 \texttt{/24} 邻近区间（\texttt{.200–.212} 共 $13$ 个 IP，除目标主机 \texttt{.206} 外另含 $12$ 个相邻地址）的被动采样显示，$10$ 项无公开缓存（\texttt{404}），\texttt{.202} 为代理节点（\texttt{22/3128}），\texttt{.212} 为普通 Linux Web 主机（\texttt{22/80/443/9090}），证实目标属于腾讯云香港常规公网池散租单机，并非防弹主机包段。
+  \item \textbf{锁定香港低延迟与跨云敏捷轮换}：从 2026 年 10 月小型 IPXO 租借商（\texttt{AS22160}）迁移至一线大厂腾讯云香港（\texttt{AS132203}），既规避了单 ASN 信誉封禁，又利用香港低 RTT 延迟支撑 H.264 实时屏控与免备案优势。
+\end{pointlist}
+
+\subsection{线级协议}
+
+静态反汇编 \texttt{Server64.dll} 帧编码函数（\texttt{0x18003fc7f}）、帧解码函数（\texttt{0x18003fb78}）、密钥包装函数（\texttt{0x18007ba8a}）与魔数校验点（\texttt{0x18006217e}），完整还原了 \texttt{VulcanRAT207} 的线级双层网络指纹（图~\ref{fig:wire-proto}）：外层 WebSocket 升级请求（\texttt{0x08f67}–\texttt{0x092a7}）仅发送 \texttt{GET / HTTP/1.1}、\texttt{Host}、\texttt{Upgrade: websocket}、\texttt{Connection: Upgrade}、\texttt{Sec-WebSocket-Key} 与 \texttt{Sec-WebSocket-Version: 13}，缺失常规浏览器的 \texttt{User-Agent}、\texttt{Origin}、\texttt{Accept-Encoding} 与 \texttt{Pragma} 字段；内层每条报文均以固定 $50\,\mathrm{B}$（\texttt{0x32}）协议头起头，其中 \texttt{0x00..0x03} 为明文 \texttt{key\_len}、\texttt{0x04..0x11} 为明文随包携带的 $14\,\mathrm{B}$ 逐包密钥 \texttt{key\_buf}、\texttt{0x12..0x31} 为经 DJB ChaCha20 加密的 $32\,\mathrm{B}$ 头部字段（依次含 \texttt{session\_id}、$5$ 项 \texttt{uint32} 控制字及末尾 $4\,\mathrm{B}$ 框架魔数 \texttt{0x02072024}）。
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=168mm]{fig14_wire_protocol.pdf}
+  \caption{线级帧头图}
+  \label{fig:wire-proto}
+\end{figure}
+
+令截获的 $50\,\mathrm{B}$ 线级帧头字节序列为 $\mathbf{F} = (F_0,\dots,F_{49})$，记 $L_k = \min(\mathrm{U32LE}(\mathbf{F}[0:4]),\,14)$，当 $L_k > 0$ 时构造 $32\,\mathrm{B}$ 零填充密钥 $k_{32} = \mathbf{F}[4 : 4+L_k] \mathbin{\|} \texttt{0x00}^{32-L_k}$ 与 $8\,\mathrm{B}$ Nonce $n_8 = k_{32}[0:8]$，则后 $32\,\mathrm{B}$ 解密输出 $\mathbf{D}$ 满足：
+\begin{equation}
+  \label{eq:wire-verify}
+  \mathbf{D} = \mathbf{F}[18{:}50] \oplus \mathrm{ChaCha20}_{\mathrm{DJB}}(k_{32}, n_8, \mathrm{ctr}{=}1, \mathrm{state}[13]{=}0)[0{:}32],\;\;
+  \mathrm{U32LE}(\mathbf{D}[28{:}32]) \stackrel{?}{=} \texttt{0x02072024}.
+\end{equation}
+
+\begin{proposition}[随包明文密钥导致的线级无主密钥确定性验真]
+  由于逐包加密密钥 $\mathbf{F}[4:18]$ 明文封装于协议帧头前 $18\,\mathrm{B}$，任意被动网络探针或离线 PCAP 分析器无需掌握任何预共享主密钥，即可按式~\eqref{eq:wire-verify} 对任意长度 $\ge 50\,\mathrm{B}$ 的可疑流帧完成零误差解密与家族识别；在随机加密流量假设下，单帧误报概率严格上界为 $2^{-32} \approx 2.33 \times 10^{-10}$。
+\end{proposition}
+\begin{proof}
+  当 $L_k = 0$ 时 $\mathbf{D} = \mathbf{F}[18:50]$ 直接比对末尾 $4\,\mathrm{B}$；当 $L_k > 0$ 时密钥 $k_{32}$ 与 $n_8$ 完全由明文前 $18\,\mathrm{B}$ 唯一确定，因此首个 $64\,\mathrm{B}$ ChaCha20 密钥流块可离线精确重算，合法 \texttt{VulcanRAT207} 帧经异或后必在 \texttt{0x2E..0x31} 精确还原 \texttt{24 20 07 02}。对于任意独立均匀随机比特流 $\mathbf{U} \in \{0,1\}^{256}$，固定密钥流异或保持均匀分布不变，故末尾 $32$ 比特恰好等于 \texttt{0x02072024} 的概率恒为 $2^{-32} \approx 2.33 \times 10^{-10}$。
+\end{proof}
+
+Code~\ref{code:wire-verify} 给出经环回自测的核心验真代码（精简自 \texttt{verify\_vulcanrat207\_wire\_header.py}）。
+
+\begin{codebox}
+\begin{lstlisting}[language=Python, caption={\texttt{VulcanRAT207} 50 字节线级帧头离线验真核心代码\hfill\texttt{verify\_vulcanrat207\_wire\_header.py}}, label={code:wire-verify}]
+MAGIC_VULCAN207 = 0x02072024
+
+def verify_vulcanrat207_header(frame: bytes) -> dict | None:
+    if len(frame) < 50:
+        return None
+    key_len = struct.unpack_from("<I", frame, 0)[0]
+    if key_len > 64:
+        return None
+    key_raw = frame[4 : 4 + min(key_len, 14)]
+    body = frame[0x12:0x32]
+    if key_len != 0:
+        key32 = key_raw.ljust(32, b"\x00")
+        # 复现 0x18007b717: state[12]=1, 强制 state[13]=0, nonce8=key32[:8]
+        plain = djb_chacha20_xor(key32, key32[:8], 1, body)
+    else:
+        plain = body
+    sid, f0c, cmd_id, plen, flags, seq, magic = struct.unpack("<QIIIIII", plain)
+    if magic != MAGIC_VULCAN207:
+        return None
+    return {"magic": f"0x{magic:08x}", "cmd_id": cmd_id, "payload_len": plen, "seq": seq}
+\end{lstlisting}
+\end{codebox}
+
+\subsection{钻石归因}
+
+综合样本二进制取证、攻击手法演化与被动网络测绘结果，图~\ref{fig:diamond-attr} 依钻石模型（Diamond Model of Intrusion Analysis）建立「对手—能力—基础设施—受害者」四维归因拓扑，表~\ref{tab:attr-grade} 依 Admiralty 情报分级准则明确标定各维度置信度与当前情报缺口，杜绝越界臆测。
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=168mm]{fig15_diamond_model.pdf}
+  \caption{钻石归因图}
+  \label{fig:diamond-attr}
+\end{figure}
+
+\begin{table}[!htbp]
+  \centering
+  \caption{多维归因置信度、Admiralty 情报评级、缺口核查表}
+  \label{tab:attr-grade}
+  \small
+  \begin{tabularx}{\textwidth}{L{26mm} L{44mm} C{16mm} Y}
+    \toprule
+    \textbf{归因维度} & \textbf{核验归因结论} & \textbf{情报评级} & \textbf{核心支撑依据与边界说明} \\
+    \midrule
+    \rowcolor{HiYellow}
+    恶意软件家族 & \texttt{VulcanRAT207}（2026-12 \texttt{ServerRs}） & \textbf{A1（极高）} & \texttt{0x02072024} 帧头、\texttt{analplug} 跨阶段同源、双 BYOVD IOCTL、$17$ 插件全对齐 \\
+    威胁集群生态 & 银狐（Silver Fox）/ \texttt{TA4922} 关联 & \textbf{B2（高）} & Morphisec（2026-10）与 Proofpoint 报告交叉吻合；中文裁员社工与 TG 专偷 \\
+    研发画像作息 & 简体中文原生团队（UTC+8 夜间出包） & \textbf{A2（高）} & $70+$ 简体中文传输报错、「闲/忙」状态、Linker \texttt{14.52}、360/腾讯专杀 \\
+    \rowcolor{HiBlue}
+    网络基础设施 & 腾讯云香港单机 Windows CVM（\texttt{AS132203}） & \textbf{A2（高）} & APNIC RDAP + RIPEstat + Shodan（\texttt{135/445/3389/5985/47001}）+ 邻近段采样 \\
+    自然人与上游 & \textbf{暂无法直接归因（情报缺口）} & \textbf{待协查} & 缺少原始邮件头/IM 群发日志及二线持久化 C2；云租户计费与 RDP 登录源 IP 须依托腾讯云 \texttt{IRT-ACEVILLEPTELTD-SG} 依法调证 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+面向后续被动拓线与跨机构下线处置，安全分析师可在合规测绘与情报平台检索以下高置信度关联表达式：
+\begin{pointlist}
+  \item \textbf{空间测绘被动拓线}：在 Shodan/Censys 检索 \texttt{asn:AS132203 country:HK port:3389 port:445 port:5985}（结合 \texttt{port:2222} 或 \texttt{8888} 缩圈），在 FOFA 检索 \texttt{region="HK" \&\& port="3389" \&\& body="Sec-WebSocket-Accept"}，追踪同团伙活跃 Windows C2 节点。
+  \item \textbf{跨批次样本聚类}：在 VirusTotal / ThreatBook 检索 \texttt{metadata:"StubEx.pdb"} 或 \texttt{metadata:"481ce378-\allowbreak 18f2-4037-b4c4-\allowbreak 9bbc9028088d"}、\texttt{imphash:e070d32733adc769d47136d139b1d5e2} 或 \texttt{.text}/\texttt{.stub} 节哈希（表~\ref{tab:hash-cluster}），关联同周期变种。
+  \item \textbf{云商滥用保全建议}：依据 APNIC 登记信息向腾讯云应急通道（\texttt{abuse[@]tencent[.]com}，抄送 \texttt{qcloud\_net\_duty[@]tencent[.]com}）提交 \texttt{43[.]134[.]215[.]206:2222} 恶意取证材料，建议关停前依法固定 \texttt{2026-12-17} 至 \texttt{2026-12-21} 期间的账号支付流水、安全组变更记录、RDP 登录源 IP 及 NetFlow 日志。
+\end{pointlist}
+
+\end{document}

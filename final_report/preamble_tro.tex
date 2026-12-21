@@ -1,0 +1,342 @@
+% ==============================================================================
+% IEEE T-RO / TSE Publication-Grade Chinese Monograph Preamble (XeLaTeX)
+% From skill: tro-monograph-craft (Portable, Offline LXGW WenKai, 100% Pure Black)
+%
+% Required project layout:
+%   fonts/LXGWWenKai-Regular.ttf
+%   fonts/LXGWWenKai-Bold.ttf
+%   diagrams/  (vector PDFs generated 1:1 at 168 mm)
+%   shots/     (2x Retina screenshots, optional)
+% ==============================================================================
+\documentclass[zihao=5,UTF8,a4paper,fontset=none]{ctexart}
+
+\usepackage[
+  left=21mm,
+  right=21mm,
+  top=21.2mm,
+  bottom=20.5mm,
+  headheight=14pt,
+  headsep=5.6mm,
+  footskip=8.8mm
+]{geometry}
+
+\usepackage{fontspec}
+\usepackage{amsmath,amssymb,mathtools,amsthm}
+\usepackage{graphicx}
+\usepackage{booktabs,tabularx,array,multirow}
+\usepackage{caption,subcaption}
+\usepackage[table]{xcolor}
+\usepackage{colortbl}
+\usepackage{xeCJKfntef}
+\usepackage{fancyhdr,titlesec,titletoc}
+\usepackage{enumitem}
+\usepackage{listings}
+\usepackage[breakable,skins]{tcolorbox}
+\usepackage{needspace}
+\usepackage{etoolbox}
+\usepackage{float}
+\usepackage{flafter}
+\usepackage[section]{placeins}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+
+% Customize document metadata in your main.tex via \hypersetup{...}
+\usepackage[
+  hidelinks,
+  bookmarksnumbered=true,
+  bookmarksopen=true,
+  bookmarksopenlevel=1,
+  bookmarksdepth=3
+]{hyperref}
+
+% ---- 100% Pure-Black Typography + Locked IEEE T-RO Accent Palette ----
+\definecolor{PureBlack}{HTML}{000000}
+\definecolor{CodeKw}{HTML}{0A2E52}     % Scholarly deep navy keywords
+\definecolor{CodeStr}{HTML}{7A1414}    % Scholarly dark crimson strings
+\definecolor{CodeCmt}{HTML}{000000}    % Zero light-gray AI comments!
+\definecolor{CodeNum}{HTML}{000000}    % Zero light-gray line numbers!
+\definecolor{AlgCmt}{HTML}{000000}
+\definecolor{AlgNum}{HTML}{000000}
+\definecolor{HiYellow}{HTML}{FFF3A1}   % Primary highlight (totals / peak metrics / key methods)
+\definecolor{HiBlue}{HTML}{DCEEFB}     % Secondary highlight (high-weight subsets / core facts)
+\AtBeginDocument{\color{PureBlack}}
+
+% ---- Portable Offline Fonts (LXGW WenKai + Times New Roman + Consolas) ----
+\setmainfont{Times New Roman}
+\setsansfont{Times New Roman}
+\setmonofont{Consolas}[Scale=0.905]
+
+\setCJKmainfont[
+  Path={fonts/},
+  BoldFont={LXGWWenKai-Bold.ttf},
+  ItalicFont={LXGWWenKai-Regular.ttf}
+]{LXGWWenKai-Regular.ttf}
+\setCJKsansfont[
+  Path={fonts/},
+  BoldFont={LXGWWenKai-Bold.ttf},
+  ItalicFont={LXGWWenKai-Regular.ttf}
+]{LXGWWenKai-Regular.ttf}
+\setCJKmonofont[
+  Path={fonts/},
+  BoldFont={LXGWWenKai-Bold.ttf},
+  ItalicFont={LXGWWenKai-Regular.ttf}
+]{LXGWWenKai-Regular.ttf}
+
+% ---- Table Column Types (Struct-T1 Booktabs Three-Line Tables) ----
+\setlength{\tabcolsep}{4.6pt}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{C}[1]{>{\centering\arraybackslash}p{#1}}
+\newcolumntype{R}[1]{>{\raggedleft\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+
+% ---- Locked Text-C Upgraded Prose Emphasis Macros (15-25 curated spots per monograph) ----
+% \keybold{...}: core motivation / conclusion -> bold + 0.72pt pure-black underline
+% \keyhl{...}:   hardcore mechanism / key data -> seamless #FFF3A1 fluorescent yellow
+\newcommand{\keybold}[1]{{\bfseries\CJKunderline[skip=false,thickness=0.72pt,depth=0.20em,format=\color{PureBlack}]{#1}}}
+\newcommand{\keyhl}[1]{\CJKunderline[skip=false,thickness=1.08em,depth=-0.84em,format=\color{HiYellow}]{#1}}
+
+% ---- Hairline Frame for 2x Retina UI Screenshots ----
+\newcommand{\shotbox}[2]{%
+  {\setlength{\fboxsep}{0pt}\setlength{\fboxrule}{0.45pt}\fbox{\includegraphics[#1]{#2}}}%
+}
+
+% ---- Continuous Monograph Pagination & Float Packing ----
+\flushbottom
+\widowpenalty=10000
+\clubpenalty=10000
+\displaywidowpenalty=10000
+\brokenpenalty=4000
+\linespread{1.28}
+\setlength{\parindent}{2em}
+\setlength{\parskip}{2.2pt plus 1.6pt minus 0.4pt}
+\tolerance=1600
+\emergencystretch=5em
+
+\makeatletter
+\setlength{\@fptop}{0pt plus 1fil}
+\setlength{\@fpsep}{10pt plus 2pt}
+\setlength{\@fpbot}{0pt plus 1fil}
+\makeatother
+
+\setcounter{topnumber}{3}
+\setcounter{bottomnumber}{2}
+\setcounter{totalnumber}{4}
+\renewcommand{\topfraction}{0.90}
+\renewcommand{\bottomfraction}{0.85}
+\renewcommand{\textfraction}{0.10}
+\renewcommand{\floatpagefraction}{0.80}
+\setlength{\textfloatsep}{9.0pt plus 3.0pt minus 2.0pt}
+\setlength{\floatsep}{8.0pt plus 2.5pt minus 2.0pt}
+\setlength{\intextsep}{7.5pt plus 2.5pt minus 1.5pt}
+\setlength{\abovedisplayskip}{5.5pt plus 2.0pt minus 1.5pt}
+\setlength{\belowdisplayskip}{5.5pt plus 2.0pt minus 1.5pt}
+
+% ---- Three-Level Numbered Headings (FloatBarrier strictly at chapter starts) ----
+\setcounter{secnumdepth}{3}
+\setcounter{tocdepth}{2}
+
+\pretocmd{\section}{\FloatBarrier\Needspace{7.0\baselineskip}}{}{}
+\titleformat{\section}
+  {\fontsize{14.5pt}{20pt}\selectfont\bfseries\color{PureBlack}}
+  {第 \thesection\ 章}
+  {0.8em}
+  {}
+  [\vspace{3pt}{\titlerule[0.75pt]}]
+\titlespacing*{\section}{0pt}{14pt plus 4pt minus 2pt}{7.5pt plus 2pt minus 1pt}
+
+\pretocmd{\subsection}{\Needspace{4.5\baselineskip}}{}{}
+\titleformat{\subsection}
+  {\fontsize{11.8pt}{16.8pt}\selectfont\bfseries\color{PureBlack}}
+  {\thesubsection}
+  {0.65em}
+  {}
+\titlespacing*{\subsection}{0pt}{9.5pt plus 3pt minus 1.5pt}{4.2pt plus 1.2pt minus 0.8pt}
+
+\pretocmd{\subsubsection}{\Needspace{3.5\baselineskip}}{}{}
+\titleformat{\subsubsection}
+  {\fontsize{10.65pt}{15.2pt}\selectfont\bfseries\color{PureBlack}}
+  {\thesubsubsection}
+  {0.6em}
+  {}
+\titlespacing*{\subsubsection}{0pt}{7.0pt plus 2pt minus 1pt}{2.8pt plus 1.0pt minus 0.5pt}
+
+% ---- Compact Single-Column TOC ----
+\titlecontents{section}[0pt]
+  {\addvspace{0.75pt}\fontsize{8.75pt}{10.2pt}\selectfont\bfseries\color{PureBlack}}
+  {第 \thecontentslabel\ 章\enspace}{}
+  {\titlerule*[4.5pt]{.}\contentspage}
+\titlecontents{subsection}[1.8em]
+  {\fontsize{8.25pt}{9.55pt}\selectfont\color{PureBlack}}
+  {\thecontentslabel\enspace}{}
+  {\titlerule*[4.5pt]{.}\contentspage}
+
+% ---- Running Header & Footer (Override \docheaderleft / \docfooterleft in main.tex) ----
+\newcommand{\docheaderleft}{技术专著与系统设计总结}
+\newcommand{\docfooterleft}{作者信息与单位}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\fontsize{8.3pt}{10.8pt}\selectfont\color{PureBlack}\docheaderleft}
+\fancyhead[R]{\fontsize{8.3pt}{10.8pt}\selectfont\color{PureBlack}\nouppercase{\leftmark}}
+\fancyfoot[L]{\fontsize{8.3pt}{10.8pt}\selectfont\color{PureBlack}\docfooterleft}
+\fancyfoot[R]{\fontsize{8.3pt}{10.8pt}\selectfont\color{PureBlack}第 \thepage\ 页}
+\renewcommand{\headrulewidth}{0.55pt}
+\renewcommand{\footrulewidth}{0.45pt}
+\renewcommand{\sectionmark}[1]{\markboth{第 \thesection\ 章\enspace #1}{}}
+
+% ---- Pure-Black Captions (Figures Below, Tables & Code Above) ----
+\DeclareCaptionFont{pureblack}{\color{PureBlack}}
+\captionsetup{
+  font={small,pureblack},
+  labelfont={bf,pureblack},
+  labelsep=quad,
+  skip=4.5pt,
+  justification=centering,
+  singlelinecheck=true
+}
+\captionsetup[table]{skip=4pt,position=top}
+\captionsetup[figure]{skip=4.5pt,position=bottom}
+\captionsetup[subfigure]{
+  font={footnotesize,pureblack},
+  labelfont={bf,pureblack},
+  labelformat=parens,
+  labelsep=space,
+  skip=2.5pt
+}
+
+% ---- Chinese Numbered Point List (Zero AI Black Bullet Dots) ----
+\newlist{pointlist}{enumerate}{1}
+\setlist[pointlist]{label={（\arabic*）},topsep=2.0pt plus 1.0pt minus 0.5pt,itemsep=1.4pt plus 0.8pt minus 0.3pt,parsep=0pt,leftmargin=2.35em,labelwidth=2.2em,labelsep=0.1em,align=left}
+\setlist[enumerate]{topsep=2.0pt plus 1.0pt minus 0.5pt,itemsep=1.4pt plus 0.8pt minus 0.3pt,parsep=0pt,leftmargin=1.85em}
+
+% ---- Locked Code-A: Pure-White Double-Rule IEEE Code Listings (Prefix "Code") ----
+\renewcommand{\lstlistingname}{Code}
+\DeclareCaptionFormat{ieeecode}{\noindent\rule{\linewidth}{1.15pt}\par\vspace{2.4pt}#1#2#3\par}
+\captionsetup[lstlisting]{
+  format=ieeecode,
+  font={small,pureblack},
+  labelfont={bf,pureblack},
+  labelsep=quad,
+  justification=raggedright,
+  singlelinecheck=false,
+  skip=2.5pt
+}
+\lstdefinestyle{tropureblack}{
+  language=Java,
+  basicstyle=\fontsize{9.15pt}{11.65pt}\selectfont\ttfamily\color{PureBlack},
+  keywordstyle=\bfseries\color{CodeKw},
+  commentstyle=\itshape\color{CodeCmt},
+  stringstyle=\color{CodeStr},
+  numberstyle=\fontsize{7.6pt}{10.2pt}\selectfont\ttfamily\color{CodeNum},
+  numbers=left,
+  numbersep=8pt,
+  stepnumber=1,
+  backgroundcolor={},
+  frame=none,
+  xleftmargin=0pt,
+  xrightmargin=0pt,
+  aboveskip=0pt,
+  belowskip=0pt,
+  breaklines=true,
+  breakatwhitespace=true,
+  columns=flexible,
+  keepspaces=true,
+  showstringspaces=false,
+  tabsize=4,
+  captionpos=t
+}
+\lstset{style=tropureblack}
+
+\newtcolorbox{codebox}{
+  breakable,
+  enhanced jigsaw,
+  colback=white,
+  boxrule=0pt,
+  frame hidden,
+  sharp corners,
+  left skip=0pt,
+  right skip=0pt,
+  left=20pt,
+  right=3pt,
+  top=3.5pt,
+  bottom=3.5pt,
+  before=\par\nopagebreak\vspace{1.0pt}\nopagebreak\noindent,
+  after skip=5.5pt,
+  lines before break=4,
+  overlay unbroken={
+    \draw[PureBlack,line width=0.55pt] (frame.north west)--(frame.north east);
+    \draw[PureBlack,line width=0.95pt] (frame.south west)--(frame.south east);
+  },
+  overlay first={
+    \draw[PureBlack,line width=0.55pt] (frame.north west)--(frame.north east);
+  },
+  overlay last={
+    \draw[PureBlack,line width=0.95pt] (frame.south west)--(frame.south east);
+  }
+}
+
+% ---- IEEE T-RO Ruled Algorithm Environment ----
+\floatname{algorithm}{Algorithm}
+\makeatletter
+\renewcommand\fs@ruled{%
+  \def\@fs@cfont{\bfseries\fontsize{9.0pt}{12.0pt}\selectfont\color{PureBlack}}%
+  \let\@fs@capt\floatc@ruled
+  \def\@fs@pre{\hrule height 1.05pt depth 0pt \kern 3.5pt}%
+  \def\@fs@post{\kern 3.5pt\hrule height 1.05pt depth 0pt \relax}%
+  \def\@fs@mid{\kern 3.2pt\hrule height 0.55pt depth 0pt \kern 3.8pt}%
+  \let\@fs@iftopcapt\iftrue
+}
+\makeatother
+\restylefloat{algorithm}
+\captionsetup[algorithm]{
+  font={small,pureblack},
+  labelfont={bf,pureblack},
+  labelsep=space,
+  justification=raggedright,
+  singlelinecheck=false
+}
+\algrenewcommand\algorithmicrequire{\textbf{Input:}}
+\algrenewcommand\algorithmicensure{\textbf{Output:}}
+\algrenewcommand\algorithmiccomment[1]{\hfill{\fontsize{8.7pt}{11.8pt}\selectfont\normalfont\color{PureBlack}$\triangleright$\;#1}}
+\algrenewcommand{\alglinenumber}[1]{\fontsize{8.3pt}{11.2pt}\selectfont\color{PureBlack}#1:}
+\AtBeginEnvironment{algorithmic}{\fontsize{9.5pt}{13.0pt}\selectfont}
+\algnewcommand{\AlgLock}{\textbf{lock}\;}
+\algnewcommand{\AlgThrow}{\textbf{throw}\;}
+\algnewcommand{\AlgCommit}{\textbf{commit}}
+\algnewcommand{\AlgRollback}{\textbf{rollback}}
+\algnewcommand{\AlgContinue}{\textbf{continue}}
+\algnewcommand{\AlgBreak}{\textbf{break}}
+\algnewcommand{\AlgAssert}{\textbf{assert}\;}
+\algnewcommand{\AlgBeginTx}{\textbf{begin transaction}\;}
+\newcommand{\algfn}[1]{\text{\fontsize{9.2pt}{12.5pt}\selectfont\ttfamily\color{PureBlack}#1}}
+\newcommand{\algcode}[1]{\texttt{#1}}
+
+% ---- Formal Proposition & Proof Environments ----
+\newtheoremstyle{monographprop}%
+  {4.5pt plus 1.5pt minus 1.0pt}%
+  {3.5pt plus 1.2pt minus 0.8pt}%
+  {\normalfont}%
+  {0pt}%
+  {\bfseries\color{PureBlack}}%
+  {}%
+  {0.55em}%
+  {\thmname{#1}\;\thmnumber{#2}\thmnote{（#3）}}
+\theoremstyle{monographprop}
+\newtheorem{proposition}{命题}
+\renewcommand{\proofname}{证明}
+\renewcommand{\qedsymbol}{$\square$}
+\makeatletter
+\renewenvironment{proof}[1][\proofname]{\par
+  \pushQED{\qed}%
+  \normalfont\fontsize{9.6pt}{13.6pt}\selectfont
+  \topsep2.0pt plus 1.0pt minus 0.5pt\relax
+  \trivlist
+  \item[\hskip\labelsep\bfseries\color{PureBlack}#1：]\ignorespaces
+}{%
+  \popQED\endtrivlist\@endpefalse
+}
+\makeatother
+
+% ---- Inline Code Macro (safe in table p{} cells via \leavevmode) ----
+\newcommand{\code}[1]{\texorpdfstring{\leavevmode{\ttfamily\color{PureBlack}#1}}{#1}}
+
+\graphicspath{{shots/}{diagrams/}{figures/}}

@@ -1,0 +1,53 @@
+# Safety guardrail: never track malware/binary payloads
+*.rar
+*.zip
+*.7z
+*.img
+*.iso
+*.exe
+*.dll
+*.bin
+*.sys
+*.scr
+
+# LaTeX build artifacts
+*.aux
+*.log
+*.out
+*.toc
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+final_report/build_pass*.txt
+final_report/xelatex_pass*.out
+final_report/audit_*.json
+final_report/main.pdf
+
+# Intermediate draft PDFs & working visual QA folders
+final_report/*_17页定稿.pdf
+final_report/*_SpecB_18页定稿.pdf
+final_report/*_22页定稿.pdf
+final_report/*_22页终版.pdf
+final_report/*_22页终版_v2.pdf
+final_report/diagrams/*.png
+!final_report/diagrams/cover_obsidian_fox.png
+final_report/diagrams/*.svg
+final_report/diagrams/fig11_red_blue_defense.pdf
+final_report/diagrams/cover_art.png
+final_report/page_qa/
+final_report/qa_sheets/
+final_report/cover_options/
+final_report/ui_icons/
+final_report/ui_icons_v2/
+r1_board/
+r1_specimens/
+
+# Large open-source font binaries (download LXGW WenKai separately to recompile LaTeX)
+fonts/
+final_report/fonts/
+
+# Python cache
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db

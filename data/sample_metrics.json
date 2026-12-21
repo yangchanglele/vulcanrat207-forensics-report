@@ -1,0 +1,565 @@
+{
+  "evidence_grade": "MEASURED_FROM_BINARY",
+  "stages": [
+    {
+      "id": "Stage 0a",
+      "name": "RAR5 诱饵压缩包",
+      "size_bytes": 4380980,
+      "size_kb": 4278.3,
+      "entropy": 7.9997,
+      "sha256": "b2ce20d981cb250320522e3814cc097b2ae48bc16604b00bae96db6d43f28905"
+    },
+    {
+      "id": "Stage 0b",
+      "name": "ISO/UDF 镜像",
+      "size_bytes": 6488064,
+      "size_kb": 6336.0,
+      "entropy": 6.7897,
+      "sha256": "ac1a38b638c088be818f2c2c0aa5ba6ffb3fcd5fbb96b36a981837ecc86ba913"
+    },
+    {
+      "id": "Stage 1",
+      "name": "20261221.exe (白)",
+      "size_bytes": 476464,
+      "size_kb": 465.3,
+      "entropy": 2.6652,
+      "sha256": "2f05f62e970cc03a5efb97baa7fe235724c741a1a2b692f5e0a3c09e206a82ad"
+    },
+    {
+      "id": "Stage 2",
+      "name": "Rainmeter.dll (黑)",
+      "size_bytes": 4276736,
+      "size_kb": 4176.5,
+      "entropy": 7.925,
+      "sha256": "69d8b21056a01fc932359b0c0a92d20358d401d942730dfbbad915ced8da7ca9"
+    },
+    {
+      "id": "Stage 3",
+      "name": "Rainmeter.bin (壳)",
+      "size_bytes": 542948,
+      "size_kb": 530.22,
+      "entropy": 7.9293,
+      "sha256": "ed84b07297741594c6e4d6cad36e9fbb36a2ad440902a5fec803b33b9ef838d8"
+    },
+    {
+      "id": "Stage 4",
+      "name": "Server64.dll (核)",
+      "size_bytes": 672256,
+      "size_kb": 656.5,
+      "entropy": 6.3718,
+      "sha256": "9af2010ccf6d4f10fbf40ac242972af36710db8a01cbd7469836efcd5d82ffec"
+    }
+  ],
+  "pe_sections": {
+    "20261221.exe": [
+      {
+        "name": ".text",
+        "vaddr": 4096,
+        "vsize": 700,
+        "raw_ptr": 1024,
+        "raw_size": 1024,
+        "entropy": 3.8073,
+        "executable": true,
+        "writable": false
+      },
+      {
+        "name": ".pdata",
+        "vaddr": 8192,
+        "vsize": 24,
+        "raw_ptr": 2048,
+        "raw_size": 512,
+        "entropy": 0.1898,
+        "executable": false,
+        "writable": false
+      },
+      {
+        "name": ".idata",
+        "vaddr": 12288,
+        "vsize": 236,
+        "raw_ptr": 2560,
+        "raw_size": 512,
+        "entropy": 1.621,
+        "executable": false,
+        "writable": false
+      },
+      {
+        "name": ".rsrc",
+        "vaddr": 16384,
+        "vsize": 461208,
+        "raw_ptr": 3072,
+        "raw_size": 461312,
+        "entropy": 2.4183,
+        "executable": false,
+        "writable": false
+      }
+    ],
+    "Rainmeter.dll": [
+      {
+        "name": ".text",
+        "vaddr": 4096,
+        "vsize": 82304,
+        "raw_ptr": 1024,
+        "raw_size": 82432,
+        "entropy": 6.4142,
+        "executable": false,
+        "writable": false
+      },
+      {
+        "name": ".rdata",
+        "vaddr": 90112,
+        "vsize": 44836,
+        "raw_ptr": 83456,
+        "raw_size": 45056,
+        "entropy": 4.8281,
+        "executable": false,
+        "writable": false
+      },
+      {
+        "name": ".data",
+        "vaddr": 135168,
+        "vsize": 5912,
+        "raw_ptr": 128512,
+        "raw_size": 3072,
+        "entropy": 1.9246,
+        "executable": false,
+        "writable": true
+      },
+      {
+        "name": ".pdata",
+        "vaddr": 143360,
+        "vsize": 4908,
+        "raw_ptr": 131584,
+        "raw_size": 5120,
+        "entropy": 4.8833,
+        "executable": false,
+        "writable": false
+      },
+      {
+        "name": ".fptable",
+        "vaddr": 151552,
+        "vsize": 256,
+        "raw_ptr": 136704,
+        "raw_size": 512,
+        "entropy": -0.0,
+        "executable": false,
+        "writable": true
+      },
+      {
+        "name": ".reloc",
+        "vaddr": 155648,
+        "vsize": 1620,
+        "raw_ptr": 137216,
+        "raw_size": 2048,
+        "entropy": 4.8464,
+        "executable": false,
+        "writable": false
+      },
+      {
+        "name": ".rsrc",
+        "vaddr": 159744,
+        "vsize": 4108288,
+        "raw_ptr": 139264,
+        "raw_size": 4106752,
+        "entropy": 7.9588,
+        "executable": false,
+        "writable": false
+      },
+      {
+        "name": ".stub",
+        "vaddr": 4268032,
+        "vsize": 30720,
+        "raw_ptr": 4246016,
+        "raw_size": 30720,
+        "entropy": 5.6352,
+        "executable": true,
+        "writable": false
+      }
+    ],
+    "Server64.dll": [
+      {
+        "name": ".text",
+        "vaddr": 4096,
+        "vsize": 584932,
+        "raw_ptr": 1024,
+        "raw_size": 585216,
+        "entropy": 6.2281,
+        "executable": true,
+        "writable": false
+      },
+      {
+        "name": ".rdata",
+        "vaddr": 589824,
+        "vsize": 57400,
+        "raw_ptr": 586240,
+        "raw_size": 57856,
+        "entropy": 6.8056,
+        "executable": false,
+        "writable": false
+      },
+      {
+        "name": ".data",
+        "vaddr": 651264,
+        "vsize": 25040,
+        "raw_ptr": 644096,
+        "raw_size": 3584,
+        "entropy": 5.1539,
+        "executable": false,
+        "writable": true
+      },
+      {
+        "name": ".pdata",
+        "vaddr": 679936,
+        "vsize": 23868,
+        "raw_ptr": 647680,
+        "raw_size": 24064,
+        "entropy": 5.6855,
+        "executable": false,
+        "writable": false
+      },
+      {
+        "name": ".reloc",
+        "vaddr": 704512,
+        "vsize": 436,
+        "raw_ptr": 671744,
+        "raw_size": 512,
+        "entropy": 4.4826,
+        "executable": false,
+        "writable": false
+      }
+    ]
+  },
+  "dll_bloat_breakdown": {
+    "total_bytes": 4276736,
+    "winrar_rsrc_bytes": 4106352,
+    "rust_text_bytes": 82432,
+    "stub_bytes": 30720,
+    "other_sections_bytes": 57232
+  },
+  "rbin_structure": {
+    "total_bytes": 542948,
+    "shellcode_stub_bytes": 3392,
+    "marker_and_len_bytes": 12,
+    "huffman_header_bytes": 1028,
+    "huffman_bitstream_bytes": 538516,
+    "unpacked_stage4_bytes": 672256,
+    "compression_ratio_pct": 80.26,
+    "chunks_32k": [
+      {
+        "offset_kb": 0.0,
+        "size_bytes": 32768,
+        "entropy": 7.8503
+      },
+      {
+        "offset_kb": 32.0,
+        "size_bytes": 32768,
+        "entropy": 7.7968
+      },
+      {
+        "offset_kb": 64.0,
+        "size_bytes": 32768,
+        "entropy": 7.8057
+      },
+      {
+        "offset_kb": 96.0,
+        "size_bytes": 32768,
+        "entropy": 7.8604
+      },
+      {
+        "offset_kb": 128.0,
+        "size_bytes": 32768,
+        "entropy": 7.8865
+      },
+      {
+        "offset_kb": 160.0,
+        "size_bytes": 32768,
+        "entropy": 7.8446
+      },
+      {
+        "offset_kb": 192.0,
+        "size_bytes": 32768,
+        "entropy": 7.8989
+      },
+      {
+        "offset_kb": 224.0,
+        "size_bytes": 32768,
+        "entropy": 7.9049
+      },
+      {
+        "offset_kb": 256.0,
+        "size_bytes": 32768,
+        "entropy": 7.8922
+      },
+      {
+        "offset_kb": 288.0,
+        "size_bytes": 32768,
+        "entropy": 7.9029
+      },
+      {
+        "offset_kb": 320.0,
+        "size_bytes": 32768,
+        "entropy": 7.8968
+      },
+      {
+        "offset_kb": 352.0,
+        "size_bytes": 32768,
+        "entropy": 7.9007
+      },
+      {
+        "offset_kb": 384.0,
+        "size_bytes": 32768,
+        "entropy": 7.9298
+      },
+      {
+        "offset_kb": 416.0,
+        "size_bytes": 32768,
+        "entropy": 7.9524
+      },
+      {
+        "offset_kb": 448.0,
+        "size_bytes": 32768,
+        "entropy": 7.8905
+      },
+      {
+        "offset_kb": 480.0,
+        "size_bytes": 32768,
+        "entropy": 7.8091
+      },
+      {
+        "offset_kb": 512.0,
+        "size_bytes": 18660,
+        "entropy": 7.7109
+      }
+    ],
+    "fine_512": [
+      {
+        "offset_bytes": 0,
+        "offset_kb": 0.0,
+        "entropy": 5.7533
+      },
+      {
+        "offset_bytes": 512,
+        "offset_kb": 0.5,
+        "entropy": 5.8025
+      },
+      {
+        "offset_bytes": 1024,
+        "offset_kb": 1.0,
+        "entropy": 6.0012
+      },
+      {
+        "offset_bytes": 1536,
+        "offset_kb": 1.5,
+        "entropy": 6.2186
+      },
+      {
+        "offset_bytes": 2048,
+        "offset_kb": 2.0,
+        "entropy": 6.1066
+      },
+      {
+        "offset_bytes": 2560,
+        "offset_kb": 2.5,
+        "entropy": 6.1229
+      },
+      {
+        "offset_bytes": 3072,
+        "offset_kb": 3.0,
+        "entropy": 5.7671
+      },
+      {
+        "offset_bytes": 3584,
+        "offset_kb": 3.5,
+        "entropy": 3.935
+      },
+      {
+        "offset_bytes": 4096,
+        "offset_kb": 4.0,
+        "entropy": 5.5968
+      },
+      {
+        "offset_bytes": 4608,
+        "offset_kb": 4.5,
+        "entropy": 5.7973
+      },
+      {
+        "offset_bytes": 5120,
+        "offset_kb": 5.0,
+        "entropy": 7.499
+      },
+      {
+        "offset_bytes": 5632,
+        "offset_kb": 5.5,
+        "entropy": 7.4216
+      },
+      {
+        "offset_bytes": 6144,
+        "offset_kb": 6.0,
+        "entropy": 7.5578
+      },
+      {
+        "offset_bytes": 6656,
+        "offset_kb": 6.5,
+        "entropy": 7.4867
+      },
+      {
+        "offset_bytes": 7168,
+        "offset_kb": 7.0,
+        "entropy": 7.4763
+      },
+      {
+        "offset_bytes": 7680,
+        "offset_kb": 7.5,
+        "entropy": 7.4725
+      },
+      {
+        "offset_bytes": 8192,
+        "offset_kb": 8.0,
+        "entropy": 7.4129
+      },
+      {
+        "offset_bytes": 8704,
+        "offset_kb": 8.5,
+        "entropy": 7.4156
+      },
+      {
+        "offset_bytes": 9216,
+        "offset_kb": 9.0,
+        "entropy": 7.5379
+      },
+      {
+        "offset_bytes": 9728,
+        "offset_kb": 9.5,
+        "entropy": 7.4395
+      },
+      {
+        "offset_bytes": 10240,
+        "offset_kb": 10.0,
+        "entropy": 7.4445
+      },
+      {
+        "offset_bytes": 10752,
+        "offset_kb": 10.5,
+        "entropy": 7.4928
+      },
+      {
+        "offset_bytes": 11264,
+        "offset_kb": 11.0,
+        "entropy": 7.4619
+      },
+      {
+        "offset_bytes": 11776,
+        "offset_kb": 11.5,
+        "entropy": 7.3421
+      }
+    ]
+  },
+  "server64_imports": [
+    {
+      "dll": "KERNEL32.dll",
+      "api_count": 116
+    },
+    {
+      "dll": "USER32.dll",
+      "api_count": 75
+    },
+    {
+      "dll": "ADVAPI32.dll",
+      "api_count": 42
+    },
+    {
+      "dll": "WS2_32.dll",
+      "api_count": 17
+    },
+    {
+      "dll": "ole32.dll",
+      "api_count": 15
+    },
+    {
+      "dll": "GDI32.dll",
+      "api_count": 15
+    },
+    {
+      "dll": "bcrypt.dll",
+      "api_count": 15
+    },
+    {
+      "dll": "gdiplus.dll",
+      "api_count": 14
+    },
+    {
+      "dll": "fwpuclnt.dll",
+      "api_count": 12
+    },
+    {
+      "dll": "msvcrt.dll",
+      "api_count": 12
+    },
+    {
+      "dll": "crypt32.dll",
+      "api_count": 11
+    },
+    {
+      "dll": "ntdll.dll",
+      "api_count": 8
+    },
+    {
+      "dll": "RPCRT4.dll",
+      "api_count": 8
+    },
+    {
+      "dll": "SHELL32.dll",
+      "api_count": 7
+    },
+    {
+      "dll": "wevtapi.dll",
+      "api_count": 7
+    },
+    {
+      "dll": "WTSAPI32.dll",
+      "api_count": 7
+    },
+    {
+      "dll": "oleaut32.dll",
+      "api_count": 7
+    },
+    {
+      "dll": "netapi32.dll",
+      "api_count": 5
+    },
+    {
+      "dll": "MPR.dll",
+      "api_count": 4
+    },
+    {
+      "dll": "WININET.dll",
+      "api_count": 4
+    },
+    {
+      "dll": "psapi.dll",
+      "api_count": 4
+    },
+    {
+      "dll": "IPHLPAPI.DLL",
+      "api_count": 3
+    },
+    {
+      "dll": "USERENV.dll",
+      "api_count": 2
+    },
+    {
+      "dll": "VSSAPI.DLL",
+      "api_count": 2
+    }
+  ],
+  "server64_strings_summary": {
+    "aes_callsites_total": 727,
+    "aes_decoded_count": 721,
+    "aes_unique_strings": 564,
+    "config_bytes": 2708,
+    "c2_defanged": "43[.]134[.]215[.]206:2222",
+    "c2_proto": "WS",
+    "campaign_tag": "1220",
+    "persist_service": "USOPrivate",
+    "persist_display": "USOPrivate Kit"
+  }
+}

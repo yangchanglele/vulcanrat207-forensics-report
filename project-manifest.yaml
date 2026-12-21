@@ -1,0 +1,148 @@
+project:
+  id: silverfox-serverrs-forensics
+  title: 银狐系 Rust 远控样本静态逆向分析报告
+  snapshot: 2026-12-21-static-v1
+  audience: journal-reviewer
+
+modes:
+  active:
+    - doc
+    - figure
+    - prose
+  flags:
+    - monograph
+    - diagram
+    - plot
+    - local-copy
+    - no-deploy
+    - no-install
+
+permissions:
+  read_only: false
+  deploy: false
+  push: false
+  external_send: true
+  overwrite_original: false
+  install_packages: false
+
+locks:
+  content_lock:
+    enabled: false
+    template_source: ""
+    protected_sections: []
+    editable_sections: []
+    allowed_corrections: []
+
+  visual_lock:
+    enabled: true
+    scope:
+      - doc.report
+      - figure.main
+    document: monograph-D-B
+    code: Code-A
+    table: Table-B
+    structure: Struct-T1
+    emphasis: Text-C
+    diagram: Arch-V1-F-A
+    plot: Plot-B
+    blend_note: "用户选定数学建模推导与四层垂直分层架构（含多方程/多命题证明/双 Algorithm 伪代码/全 15 图 12 表 + ui-atlas 矢量图标实证）"
+
+artifacts:
+  report_pdf:
+    path: final_report/main.pdf
+    register: peer-paper
+    medium: monograph
+    front_pages: 2
+    margins_mm: { top: 21.2, bottom: 20.5, left: 21.0, right: 21.0 }
+    build_log: final_report/main.log
+  figures:
+    - path: final_report/diagrams/fig01_killchain.pdf
+      source: final_report/build_final_figures.py
+      type: diagram
+      placed_width_mm: 168.0
+      palette_profile: strict-monograph
+      embedded_in: "Chapter 1"
+    - path: final_report/diagrams/fig02_stage_metrics.pdf
+      source: final_report/build_final_figures.py
+      type: plot
+      placed_width_mm: 168.0
+      data_source: data/sample_metrics.json
+      embedded_in: "Chapter 1"
+    - path: final_report/diagrams/fig03_container_layout.pdf
+      source: final_report/build_final_figures.py
+      type: diagram
+      placed_width_mm: 168.0
+      palette_profile: strict-monograph
+      embedded_in: "Chapter 2"
+    - path: final_report/diagrams/fig04_sideload_stub.pdf
+      source: final_report/build_final_figures.py
+      type: diagram
+      placed_width_mm: 168.0
+      palette_profile: strict-monograph
+      embedded_in: "Chapter 3"
+    - path: final_report/diagrams/fig05_dll_bloat.pdf
+      source: final_report/build_final_figures.py
+      type: plot
+      placed_width_mm: 168.0
+      data_source: data/sample_metrics.json
+      embedded_in: "Chapter 3"
+    - path: final_report/diagrams/fig06_reflective_flow.pdf
+      source: final_report/build_final_figures.py
+      type: diagram
+      placed_width_mm: 168.0
+      palette_profile: strict-monograph
+      embedded_in: "Chapter 4"
+    - path: final_report/diagrams/fig07_rbin_entropy.pdf
+      source: final_report/build_final_figures.py
+      type: plot
+      placed_width_mm: 168.0
+      data_source: data/sample_metrics.json
+      embedded_in: "Chapter 4"
+    - path: final_report/diagrams/fig08_crypto_pipeline.pdf
+      source: final_report/build_final_figures.py
+      type: diagram
+      placed_width_mm: 168.0
+      palette_profile: strict-monograph
+      embedded_in: "Chapter 5"
+    - path: final_report/diagrams/fig09_server64_radial.pdf
+      source: final_report/build_final_figures.py
+      type: diagram
+      placed_width_mm: 168.0
+      palette_profile: strict-monograph
+      embedded_in: "Chapter 5"
+    - path: final_report/diagrams/fig10_api_surface.pdf
+      source: final_report/build_final_figures.py
+      type: plot
+      placed_width_mm: 168.0
+      data_source: data/sample_metrics.json
+      embedded_in: "Chapter 5"
+    - path: final_report/diagrams/fig11_lineage_evolution.pdf
+      source: final_report/build_final_figures.py
+      type: diagram
+      placed_width_mm: 168.0
+      palette_profile: strict-monograph
+      embedded_in: "Chapter 6"
+    - path: final_report/diagrams/fig12_timeline_pipeline.pdf
+      source: final_report/build_final_figures.py
+      type: plot
+      placed_width_mm: 168.0
+      data_source: attribution/attribution_evidence_bundle.json
+      embedded_in: "Chapter 6"
+    - path: final_report/diagrams/fig13_infra_topology.pdf
+      source: final_report/build_final_figures.py
+      type: diagram
+      placed_width_mm: 168.0
+      palette_profile: strict-monograph
+      embedded_in: "Chapter 7"
+    - path: final_report/diagrams/fig14_wire_protocol.pdf
+      source: final_report/build_final_figures.py
+      type: diagram
+      placed_width_mm: 168.0
+      palette_profile: strict-monograph
+      embedded_in: "Chapter 7"
+    - path: final_report/diagrams/fig15_diamond_model.pdf
+      source: final_report/build_final_figures.py
+      type: diagram
+      placed_width_mm: 168.0
+      palette_profile: strict-monograph
+      embedded_in: "Chapter 7"
