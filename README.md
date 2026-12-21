@@ -11,7 +11,7 @@
 
 <br/>
 
-[完整 PDF 报告](final_report/%E9%93%B6%E7%8B%90%E7%B3%BBVulcanRAT207%E6%B7%B1%E5%BA%A6%E9%80%86%E5%90%91%E4%B8%8E%E6%BA%AF%E6%BA%90%E5%88%86%E6%9E%90%E6%8A%A5%E5%91%8A_22%E9%A1%B5%E8%B6%85%E6%B8%85%E7%BB%88%E7%89%88.pdf) · [四阶段全景](#一全景攻击链与定量特征) · [隐蔽投递与反射加载](#二隐蔽容器白加黑与无头反射加载) · [核心远控与密码学](#三核心远控-server64dll-密码学与能力解剖) · [血缘与网络溯源](#四家族代码血缘与被动网络基础设施溯源) · [规则与复现](#五快速复现与规则部署)
+[完整 PDF 报告](final_report/%E9%93%B6%E7%8B%90%E7%B3%BBVulcanRAT207%E6%B7%B1%E5%BA%A6%E9%80%86%E5%90%91%E4%B8%8E%E6%BA%AF%E6%BA%90%E5%88%86%E6%9E%90%E6%8A%A5%E5%91%8A_22%E9%A1%B5%E8%B6%85%E6%B8%85%E7%BB%88%E7%89%88.pdf) · [四阶段全景](#一全景攻击链与定量特征) · [隐蔽投递与反射加载](#二隐蔽容器白加黑与无头反射加载) · [核心远控与密码学](#三核心远控-server64dll-密码学与能力解剖) · [血缘与网络溯源](#四家族代码血缘与被动网络基础设施溯源) · [逆向伪代码](#五核心逆向伪代码与静态解码器) · [规则与复现](#六快速复现与规则部署)
 
 </div>
 
@@ -174,13 +174,63 @@
 
 ---
 
-## 五、快速复现与规则部署
+## 五、核心逆向伪代码与静态解码器
 
-### 1. 运行 50 字节线级帧头离线无主密钥验真器（零外部依赖）
+仓库不包含任何原始恶意样本，但将四阶段静态反汇编还原的**分析用伪代码**与**零依赖蓝队静态解码器**完整整理至 [`pseudocode/`](pseudocode/) 目录，便于安全研究员复核控制流、提取检测特征或复现离线解密：
+
+| 模块文件 | 对应阶段 | 核心逻辑与关键偏移 |
+|---|---|---|
+| [`pseudocode/01_stage2_stub_and_5b_vm.c`](pseudocode/01_stage2_stub_and_5b_vm.c) | Stage 1 → 2 (`Rainmeter.dll`) | 白程序 `Ordinal #8` 侧加载跳板、`.stub` 13 区块页保护恢复（`0x412d50` → OEP `0x29a0`）与 `5 B` 算术派发 VM（`0x18000ea00`） |
+| [`pseudocode/02_stage3_reflective_huffman_loader.c`](pseudocode/02_stage3_reflective_huffman_loader.c) | Stage 3 (`Rainmeter.bin`) | `gs:[0x60]` PEB 遍历与 ROR-13 哈希解析（`0x750`/`0x71c`）、`0x708` 魔数扫描（`0x818`）、12-bit 查表 Huffman 解压（`0x49c`）与无 `MZ/PE` 头反射映射 |
+| [`pseudocode/03_stage4_crypto_and_config_decoder.py`](pseudocode/03_stage4_crypto_and_config_decoder.py) | Stage 4 (`Server64.dll` 密文层) | 双层解密镜像（`0x180062fb4` 独立密钥派生 + `0x18007b717` 周期位掩码 `00 FF FF` DJB ChaCha20 配置解码与 `2,708 B` 字段解析，支持离线自测） |
+| [`pseudocode/04_stage4_wire_protocol_and_countermeasures.c`](pseudocode/04_stage4_wire_protocol_and_countermeasures.c) | Stage 4 (`Server64.dll` 协议与对抗) | 极简 4 头 WS 升级（`0x08f67`）、50 B (`0x32`) 线级帧头解码与 `0x02072024` 校验（`0x18003fb78`/`0x18006217e`）、双 BYOVD 降级调度与 14 进程反分析清单 |
+
+<details>
+<summary><b>展开预览核心伪代码节选（5B 算术 VM · 周期掩码配置解码 · 50 B 线级帧头无主密钥验真）</b></summary>
+
+```c
+// [Stage 2] Rainmeter.dll @ 0x18000ea00 — 5-byte fixed-width arithmetic dispatch VM
+void vm_eval_5byte_0x18000ea00(const VM_INSN_5B *code, size_t n_insns, uint64_t *regs) {
+    for (size_t pc = 0; pc < n_insns; ++pc) {
+        uint8_t op = (uint8_t)((code[pc].b0 ^ code[pc].b1) - 0x10U);
+        uint8_t d = code[pc].dst_slot, s = code[pc].src_slot;
+        if      (op == 0x00) regs[d] += regs[s];
+        else if (op == 0x01) regs[d] -= regs[s];
+        else if (op == 0x02) regs[d] ^= regs[s];
+        else if (op == 0x03) regs[d] *= regs[s];
+    }
+}
+
+// [Stage 4] Server64.dll @ 0x18003fb78 -> 0x18007b717 -> 0x18006217e
+// Per-packet 14 B key is sent plaintext in [0x04..0x11]; state[12]=1, state[13]=0, nonce8=key32[:8]
+int verify_wire_header_0x18003fb78(const uint8_t frame[50], VULCAN207_WIRE_HEADER *out) {
+    uint32_t key_len = read_u32_le(frame + 0);
+    if (key_len > 64U) return 0;
+    uint8_t body[32];
+    memcpy(body, frame + 0x12, 32);
+    if (key_len != 0U) {
+        uint8_t key32[32] = {0};
+        memcpy(key32, frame + 4, (key_len < 14U) ? key_len : 14U);
+        djb_chacha20_xor_0x18007b717(key32, key32, /*ctr=*/1, /*s13=*/0, body, 32);
+    }
+    return read_u32_le(body + 28) == 0x02072024U; // random FP bound = 2^-32 (~2.33e-10)
+}
+```
+
+</details>
+
+---
+
+## 六、快速复现与规则部署
+
+### 1. 运行离线静态解码与线级帧头验真（零外部依赖）
 ```bash
+# 验证周期位掩码 (00 FF FF) DJB ChaCha20 配置解码与零字节周期泄露特性
+python pseudocode/03_stage4_crypto_and_config_decoder.py
+
+# 验证 50 字节线级协议帧头无主密钥离线解密与 0x02072024 魔数校验
 python attribution/verify_vulcanrat207_wire_header.py
 ```
-脚本内置 `Server64.dll @ 0x18007b717` 等价 DJB ChaCha20 实现（`state[12]=1, state[13]=0, nonce8=key32[:8]`），执行环回自测输出 `SELF-TEST PASSED` 并还原 `0x02072024` 魔数及控制字段。
 
 ### 2. 部署 YARA 与 Suricata 检测规则
 - **YARA 样本基因规则**：[`attribution/vulcanrat207_attribution_rules.yar`](attribution/vulcanrat207_attribution_rules.yar)（覆盖 Stage 2 `StubEx.pdb` GUID 与 `vkEnumerateInstanceVersion`、Stage 3 Huffman/ROR-13 反射壳、Stage 4 `0x02072024` + `analplug` + 双 BYOVD IOCTL + 周期掩码）
@@ -205,6 +255,12 @@ python attribution/verify_vulcanrat207_wire_header.py
 │   ├── main.tex / preamble_tro.tex                      # XeLaTeX 排版源码
 │   ├── build_final_figures.py                           # 插图生成脚本
 │   └── diagrams/                                        # 15 张矢量 PDF 插图 + 封面主视觉
+├── pseudocode/
+│   ├── README.md                                        # 逆向伪代码与静态解码模块索引
+│   ├── 01_stage2_stub_and_5b_vm.c                       # Stage 1->2 侧加载、.stub 壳与 5B 算术 VM 伪代码
+│   ├── 02_stage3_reflective_huffman_loader.c            # Stage 3 ROR-13、12-bit Huffman 与无头 PE 反射伪代码
+│   ├── 03_stage4_crypto_and_config_decoder.py           # Stage 4 双层密文与 2,708 B 配置离线静态解码器
+│   └── 04_stage4_wire_protocol_and_countermeasures.c    # Stage 4 极简 WS、50 B 帧头与对抗控制流伪代码
 └── project-manifest.yaml                                # 报告与图件清单
 ```
 
