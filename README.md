@@ -1,18 +1,17 @@
 <div align="center">
 
-# 银狐系 VulcanRAT207（ServerRs）深度逆向与溯源分析报告
+# 银狐系 VulcanRAT207（ServerRs）深度逆向与溯源分析
 
-**嵌套镜像投递 · 白加黑膨胀 · 无头反射加载 · 样本代码血缘与被动网络基础设施溯源**
+**嵌套镜像投递 · 白加黑膨胀 · 无头反射加载 · 样本代码血缘与被动网络溯源**
 
-![Static Analysis](https://img.shields.io/badge/Analysis-Pure%20In--Memory%20Static-1B3A5C?style=flat-square)
-![Safety](https://img.shields.io/badge/Payload-Zero%20Binary%20Included-1F6E58?style=flat-square)
-![Monograph](https://img.shields.io/badge/Report-22%20Pages%20%7C%2015%20Vector%20Figs-0F172A?style=flat-square)
+![Static Analysis](https://img.shields.io/badge/Method-Static%20Reverse%20Engineering-1B3A5C?style=flat-square)
 ![Family](https://img.shields.io/badge/Family-VulcanRAT207%20%2F%20ServerRs-9B2226?style=flat-square)
-![Attribution](https://img.shields.io/badge/Admiralty-A1%20Lineage%20%7C%20A2%20Infra-334155?style=flat-square)
+![Cluster](https://img.shields.io/badge/Cluster-Silver%20Fox%20%2F%20TA4922-334155?style=flat-square)
+![Safety](https://img.shields.io/badge/Binaries-None%20Included-1F6E58?style=flat-square)
 
 <br/>
 
-[下载 22 页超清完整 PDF](final_report/%E9%93%B6%E7%8B%90%E7%B3%BBVulcanRAT207%E6%B7%B1%E5%BA%A6%E9%80%86%E5%90%91%E4%B8%8E%E6%BA%AF%E6%BA%90%E5%88%86%E6%9E%90%E6%8A%A5%E5%91%8A_22%E9%A1%B5%E8%B6%85%E6%B8%85%E7%BB%88%E7%89%88.pdf) · [四阶段全景](#一全景攻击链与定量特征) · [隐蔽投递与反射加载](#二隐蔽容器白加黑与无头反射加载) · [核心远控与密码学](#三核心远控-server64dll-密码学与能力解剖) · [血缘与网络溯源](#四家族代码血缘与被动网络基础设施溯源) · [PDF 实页预览](#五22-页出版级-pdf-实页排版预览) · [规则与复现](#六快速复现与规则部署)
+[完整 PDF 报告](final_report/%E9%93%B6%E7%8B%90%E7%B3%BBVulcanRAT207%E6%B7%B1%E5%BA%A6%E9%80%86%E5%90%91%E4%B8%8E%E6%BA%AF%E6%BA%90%E5%88%86%E6%9E%90%E6%8A%A5%E5%91%8A_22%E9%A1%B5%E8%B6%85%E6%B8%85%E7%BB%88%E7%89%88.pdf) · [四阶段全景](#一全景攻击链与定量特征) · [隐蔽投递与反射加载](#二隐蔽容器白加黑与无头反射加载) · [核心远控与密码学](#三核心远控-server64dll-密码学与能力解剖) · [血缘与网络溯源](#四家族代码血缘与被动网络基础设施溯源) · [规则与复现](#五快速复现与规则部署)
 
 </div>
 
@@ -27,21 +26,15 @@
         <img src="assets/cover_preview.png" alt="银狐系 VulcanRAT207 深度逆向与溯源分析报告封面" width="100%" />
       </a>
     </td>
-    <td width="62%" valign="top">
+    <td width="62%" valign="middle">
 
-### 报告亮点与关键实证指标
-
-- **完整 22 页出版级定稿 PDF**：[`银狐系VulcanRAT207深度逆向与溯源分析报告_22页超清终版.pdf`](final_report/%E9%93%B6%E7%8B%90%E7%B3%BBVulcanRAT207%E6%B7%B1%E5%BA%A6%E9%80%86%E5%90%91%E4%B8%8E%E6%BA%AF%E6%BA%90%E5%88%86%E6%9E%90%E6%8A%A5%E5%91%8A_22%E9%A1%B5%E8%B6%85%E6%B8%85%E7%BB%88%E7%89%88.pdf)
-- **内容配置**：**7 章 22 节 · 15 张超清矢量/定量图 · 12 张三线实证表 · 5 组数学方程 · 4 项命题证明 · 2 项 IEEE Algorithm · 3 段可复现代码**。
-- **分析安全边界**：全程采用 Python 纯内存流式解析与纯被动第三方情报核查——**零落盘可执行载荷、零镜像挂载、零代码执行、零主动探测目标主机**。
-
-| 核心维度 | 实测核验结论 |
+| 分析维度 | 实测核验结论 |
 |---|---|
 | **诱饵样本** | `12.21裁员名单及补偿方案_HR(1).rar`（打包时间 `2026-12-21 11:05:17 +08:00`） |
-| **家族归属（A1）** | `VulcanRAT207` 2026-12 Rust 迭代版（`ServerRs / Server64.dll`），关联 Silver Fox / `TA4922` 生态，**10 维代码血缘 1-to-1 对齐** |
+| **家族归属（A1）** | `VulcanRAT207` 2026-12 Rust 迭代版（`ServerRs / Server64.dll`），关联 Silver Fox / `TA4922` 生态，10 维代码血缘 1-to-1 对齐 |
 | **双层加密还原** | 批量还原 `721/727`（`99.17%`）处独立密钥 AES-128-ECB 串（`564` 条唯一串）+ `2,708 B` 周期掩码（`00 FF FF`）DJB ChaCha20 配置 |
 | **回连 C2（脱敏）** | `43[.]134[.]215[.]206:2222`（裸 IP WS，`4/4` 槽一致，腾讯云香港 `AS132203` Windows Server CVM，批次 `1220`） |
-| **线级验真突破** | 50 B 帧头 `[0x00..0x11]` 明文随包携带 14 B 密钥，可**无主密钥确定性离线验真** `0x02072024`（单帧误报率上界 $2^{-32} \approx 2.33\times10^{-10}$） |
+| **线级验真** | 50 B 帧头 `[0x00..0x11]` 明文随包携带 14 B 密钥，可无主密钥确定性离线验真 `0x02072024`（单帧误报率上界 $2^{-32} \approx 2.33\times10^{-10}$） |
 | **双 BYOVD 对抗** | 实证 `PoisonX`（`0x22E010` / `0x22E008`）+ `GoFly64.sys`（`0x12227A` / `0x1221FA`）降级链、WMI 关 Defender、WFP 断网、H.264 黑屏与 Telegram 5 账号窃密 |
 
 </td>
@@ -95,7 +88,7 @@
   </tr>
 </table>
 
-### 图 6 & 图 7 · 无导入表反射映射流水线与 `0x0d40` 熵边界显微放大
+### 图 6 & 图 7 · 无导入表反射映射流水线与 `0x0d40` 熵边界放大
 <table>
   <tr>
     <td width="50%" align="center">
@@ -181,32 +174,7 @@
 
 ---
 
-## 五、22 页出版级 PDF 实页排版预览
-
-<table>
-  <tr>
-    <td width="25%" align="center">
-      <img src="assets/cover_preview.png" alt="封面页" width="100%" />
-      <br/><sub><b>P1 · 黑曜石钛金银狐封面</b></sub>
-    </td>
-    <td width="25%" align="center">
-      <img src="assets/page_02_toc.png" alt="单页目录" width="100%" />
-      <br/><sub><b>P2 · 全 7 章 22 节单页目录</b></sub>
-    </td>
-    <td width="25%" align="center">
-      <img src="assets/page_09_alg1.png" alt="Algorithm 1 与图 6" width="100%" />
-      <br/><sub><b>P9 · 图 6 + Algorithm 1 + 命题 2</b></sub>
-    </td>
-    <td width="25%" align="center">
-      <img src="assets/page_22_diamond.png" alt="钻石归因末页" width="100%" />
-      <br/><sub><b>P22 · 钻石模型 + Admiralty 评级</b></sub>
-    </td>
-  </tr>
-</table>
-
----
-
-## 六、快速复现与规则部署
+## 五、快速复现与规则部署
 
 ### 1. 运行 50 字节线级帧头离线无主密钥验真器（零外部依赖）
 ```bash
@@ -219,11 +187,11 @@ python attribution/verify_vulcanrat207_wire_header.py
 - **Suricata NIDS 与空间测绘语句**：[`attribution/vulcanrat207_network_detection.rules`](attribution/vulcanrat207_network_detection.rules)（覆盖 C2 阻断、缺失 `User-Agent` 极简 WS 握手告警及 Shodan/Censys/FOFA/VT 被动拓线语句）
 
 <details>
-<summary><b>展开查看完整仓库目录与 XeLaTeX 本地重编命令</b></summary>
+<summary><b>展开查看仓库目录与 XeLaTeX 本地编译命令</b></summary>
 
 ```text
 .
-├── assets/                                              # README 展示用超清 PNG（15 张插图 + 4 张 PDF 实页预览）
+├── assets/                                              # README 展示用图（封面 + 15 张分析图）
 ├── attribution/
 │   ├── attribution_evidence_bundle.json                 # 结构化样本与被动网络溯源证据包（已脱敏）
 │   ├── verify_vulcanrat207_wire_header.py               # 零依赖 50 B 线级帧头离线无主密钥验真器
@@ -233,11 +201,11 @@ python attribution/verify_vulcanrat207_wire_header.py
 ├── data/
 │   └── sample_metrics.json                              # 静态逆向实测结构化指标
 ├── final_report/
-│   ├── 银狐系VulcanRAT207深度逆向与溯源分析报告_22页超清终版.pdf  # 22 页出版级定稿 PDF
-│   ├── main.tex / preamble_tro.tex                      # XeLaTeX 专著排版源码
-│   ├── build_final_figures.py                           # 全 15 张真矢量/定量插图生成脚本
+│   ├── 银狐系VulcanRAT207深度逆向与溯源分析报告_22页超清终版.pdf  # 完整分析报告 PDF
+│   ├── main.tex / preamble_tro.tex                      # XeLaTeX 排版源码
+│   ├── build_final_figures.py                           # 插图生成脚本
 │   └── diagrams/                                        # 15 张矢量 PDF 插图 + 封面主视觉
-└── project-manifest.yaml                                # 报告与图件交付清单
+└── project-manifest.yaml                                # 报告与图件清单
 ```
 
 如需本地重编 `final_report/main.tex`，下载开源字体 [LXGW WenKai (霞鹜文楷)](https://github.com/lxgw/LxgwWenKai) 的 `LXGWWenKai-Regular.ttf` 与 `LXGWWenKai-Bold.ttf` 放入 `final_report/fonts/` 后执行：
@@ -254,6 +222,6 @@ xelatex -interaction=nonstopmode main.tex
 
 ## 安全与合规声明
 
-1. **零恶意样本**：本仓库**不包含**任何原始恶意压缩包、光盘镜像、可执行文件、Shellcode 或内核驱动二进制，仅收录静态逆向分析结论、脱敏指标、检测规则与离线协议验证脚本。
-2. **纯被动情报边界**：全部网络基础设施档案均来源于 APNIC RDAP、RIPEstat、MaxMind、公开 DNS/CT 日志与 Shodan InternetDB 等公开被动第三方数据源，未对任何外部目标实施主动扫描或入侵测试。
+1. **不含恶意样本**：本仓库不包含任何原始恶意压缩包、光盘镜像、可执行文件、Shellcode 或内核驱动二进制，仅收录静态逆向分析结论、脱敏指标、检测规则与离线协议验证脚本。
+2. **被动数据源边界**：全部网络基础设施信息来源于 APNIC RDAP、RIPEstat、MaxMind、公开 DNS/CT 日志与 Shodan InternetDB 等公开第三方被动数据源，未对任何外部目标实施主动扫描或入侵测试。
 3. **防御研究用途**：仓库全部内容仅供网络安全防御、威胁情报研判、应急响应与学术交流使用。
